@@ -1,11 +1,11 @@
-# 🧩 **LDAPPY an OpenLDAP Stack**
+# LDAPPY OpenLDAP Stack
 
 A self-contained **OpenLDAP management stack** that combines:
 
-* 🧠 A **Go-based REST API** for programmatic access
-* ⚙️ A **powerful CLI tool (`ldappy`)** for local and remote configuration
-* 🗄️ An embedded **OpenLDAP server (`slapd`)**
-* 🔒 Optional LDAP port exposure or secure API-only access
+* A Go-based REST API for programmatic access
+* A CLI tool (`ldappy`) for local and remote configuration
+* An embedded OpenLDAP server (`slapd`)
+* Optional LDAP port exposure or secured API access
 
 This design lets you run a single image that can act as:
 
@@ -16,14 +16,14 @@ This design lets you run a single image that can act as:
 
 ## 📦 **Features**
 
-✅ Fully containerized OpenLDAP + API + CLI stack
-✅ Manage configuration through API or CLI (`ldappy` or `ldappy-api`)
-✅ Backup / rollback / restore with LDIF snapshots
-✅ Initialize directories and reset admin credentials
-✅ Systemd-free `slapd` runtime for containers
-✅ Optional external LDAP exposure (`389/tcp`)
-✅ Health checks for both API and LDAP layers
-✅ Minimal `debian:trixie-slim` runtime image
+* Fully containerized OpenLDAP + API + CLI stack
+* Marker-based first boot so restarts do not overwrite LDAP data
+* CLI management through `ldappy`
+* Optional `/v1` API protected by bearer token auth
+* Backup and restore commands with explicit destructive confirmation
+* Systemd-free `slapd` runtime for containers
+* LDAP healthcheck using base DSE search
+* Minimal `debian:trixie-slim` runtime image
 
 ---
 
@@ -31,9 +31,9 @@ This design lets you run a single image that can act as:
 
 ```sh
 +----------------------------------------+
-|             ldapctl stack              |
+|             ldappy stack               |
 |----------------------------------------|
-|  CLI (ldapctl)      API Server         |
+|  CLI (ldappy)      API Server          |
 |    │                    │              |
 |    │ via shell cmds     │ via REST     |
 |    └──────────┬─────────┘              |
@@ -49,8 +49,23 @@ This design lets you run a single image that can act as:
 | Component                | Description                                            |
 | ------------------------ | ------------------------------------------------------ |
 | **src/cmd/api/**         | Go HTTP service exposing REST endpoints to manage LDAP |
-| **src/cmd/cli/**         | Go-based command-line utility (`ldapctl`)              |
+| **src/cmd/cli/**         | Go-based command-line utility (`ldappy`)               |
 | **slapd**                | Embedded OpenLDAP server                               |
 | **entrypoint.sh**        | Starts slapd + API, or executes CLI commands           |
 | **Dockerfile**           | Multi-stage build for API + CLI + LDAP runtime         |
 | **supervisord.template** | Configuration for multi-process container startup      |
+
+## Production Basics
+
+Persist these paths:
+
+```text
+/var/lib/ldap
+/etc/ldap/slapd.d
+/etc/ldappy
+/etc/ssl/ldap
+```
+
+The API is disabled unless `LDAPPY_API_ENABLED=true` and requires `LDAPPY_API_TOKEN` or `LDAPPY_API_TOKEN_FILE`.
+
+See `docs/quickstart.md` and `docs/production-single-node.md` for the v1 operational path.

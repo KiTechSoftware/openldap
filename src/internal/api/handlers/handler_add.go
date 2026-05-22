@@ -30,9 +30,10 @@ func AddHandler(a *app.App, w http.ResponseWriter, r *http.Request) {
 	}
 	defer conn.Close()
 
-	// Ensure DN includes baseDN
-	if !strings.HasSuffix(strings.ToLower(req.DN), strings.ToLower(baseDN)) {
-		req.DN = fmt.Sprintf("%s,%s", req.DN, baseDN)
+	req.DN, err = qualifyAndValidateDN(req.DN, baseDN)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
 	}
 
 	parentDN := getParentDN(req.DN)

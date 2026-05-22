@@ -175,8 +175,12 @@ olcRootPW: {{.Hashed}}
 // ---------- Backup ----------
 
 func Backup(ctx context.Context, jsonOutput bool) *ConfigReport {
+	return BackupMode(ctx, "data", jsonOutput)
+}
+
+func BackupMode(ctx context.Context, mode string, jsonOutput bool) *ConfigReport {
 	start := time.Now()
-	report := &ConfigReport{Action: "backup", Timestamp: start}
+	report := &ConfigReport{Action: "backup_" + mode, Timestamp: start}
 
 	if err := os.MkdirAll(BackupDir, 0755); err != nil {
 		report.ErrorMsg = fmt.Sprintf("failed to create backup directory: %v", err)
@@ -185,15 +189,27 @@ func Backup(ctx context.Context, jsonOutput bool) *ConfigReport {
 	}
 
 	timestamp := time.Now().Format("20060102-150405")
-	backupFile := filepath.Join(BackupDir, fmt.Sprintf("ldap-backup-%s.ldif", timestamp))
+	backupFile := filepath.Join(BackupDir, fmt.Sprintf("ldap-%s-backup-%s.ldif", mode, timestamp))
 
 	log.Info("📦 Creating LDAP backup at %s", backupFile)
 
-	if err := shell.RunContext(ctx, "slapcat", "-l", backupFile); err != nil {
+	args := []string{"-l", backupFile}
+	switch mode {
+	case "config":
+		args = []string{"-n", "0", "-l", backupFile}
+	case "data", "full":
+		args = []string{"-l", backupFile}
+	default:
+		report.ErrorMsg = fmt.Sprintf("unsupported backup mode: %s", mode)
+		PrintReport(report, jsonOutput)
+		return report
+	}
+
+	if err := shell.RunContext(ctx, "slapcat", args...); err != nil {
 		report.ErrorMsg = fmt.Sprintf("backup failed: %v", err)
 	} else {
 		report.Success = true
-		report.Message = "Backup completed successfully"
+		report.Message = fmt.Sprintf("%s backup completed successfully", mode)
 		report.BackupFile = backupFile
 	}
 	report.Duration = time.Since(start).String()

@@ -1,0 +1,64 @@
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: ldappy
+spec:
+  serviceName: ldappy
+  replicas: 1
+  selector:
+    matchLabels:
+      app: ldappy
+  template:
+    metadata:
+      labels:
+        app: ldappy
+    spec:
+      containers:
+        - name: ldappy
+          image: ghcr.io/kitechsoftware/openldap:latest
+          ports:
+            - containerPort: 389
+              name: ldap
+            - containerPort: 636
+              name: ldaps
+          env:
+            - name: LDAP_ADMIN_PASSWORD_FILE
+              value: /run/secrets/ldap_admin_password
+          volumeMounts:
+            - name: ldap-data
+              mountPath: /var/lib/ldap
+            - name: ldap-config
+              mountPath: /etc/ldap/slapd.d
+            - name: ldappy-config
+              mountPath: /etc/ldappy
+            - name: ldap-certs
+              mountPath: /etc/ssl/ldap
+  volumeClaimTemplates:
+    - metadata:
+        name: ldap-data
+      spec:
+        accessModes: ["ReadWriteOnce"]
+        resources:
+          requests:
+            storage: 5Gi
+    - metadata:
+        name: ldap-config
+      spec:
+        accessModes: ["ReadWriteOnce"]
+        resources:
+          requests:
+            storage: 1Gi
+    - metadata:
+        name: ldappy-config
+      spec:
+        accessModes: ["ReadWriteOnce"]
+        resources:
+          requests:
+            storage: 1Gi
+    - metadata:
+        name: ldap-certs
+      spec:
+        accessModes: ["ReadWriteOnce"]
+        resources:
+          requests:
+            storage: 1Gi

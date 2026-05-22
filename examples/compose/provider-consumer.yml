@@ -1,0 +1,31 @@
+services:
+  ldap-provider:
+    image: ghcr.io/kitechsoftware/openldap:latest
+    hostname: ldap-0
+    environment:
+      LDAP_DOMAIN: example.com
+      LDAP_ADMIN_PASSWORD_FILE: /run/secrets/ldap_admin_password
+      LDAPPY_REPLICATION_ENABLED: "true"
+      LDAPPY_REPLICATION_MODE: provider-consumer
+      LDAPPY_REPLICATION_SERVER_ID: "1"
+      LDAPPY_REPLICATION_SEARCH_BASE: dc=example,dc=com
+    secrets:
+      - ldap_admin_password
+
+  ldap-consumer:
+    image: ghcr.io/kitechsoftware/openldap:latest
+    hostname: ldap-1
+    environment:
+      LDAP_DOMAIN: example.com
+      LDAP_ADMIN_PASSWORD_FILE: /run/secrets/ldap_admin_password
+      LDAPPY_REPLICATION_ENABLED: "true"
+      LDAPPY_REPLICATION_MODE: provider-consumer
+      LDAPPY_REPLICATION_SERVER_ID: "2"
+      LDAPPY_REPLICATION_PROVIDER_URI: ldap://ldap-0:389
+      LDAPPY_REPLICATION_SEARCH_BASE: dc=example,dc=com
+    secrets:
+      - ldap_admin_password
+
+secrets:
+  ldap_admin_password:
+    file: ./secrets/ldap_admin_password

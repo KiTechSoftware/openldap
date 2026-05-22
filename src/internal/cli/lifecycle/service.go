@@ -163,11 +163,7 @@ func containerStop(ctx context.Context, report *LifecycleReport) {
 			return
 		}
 	}
-	if err := shell.RunContext(ctx, "pkill", "slapd"); err != nil {
-		report.Fail("failed to stop slapd manually", err)
-	} else {
-		report.SuccessMsg("slapd stopped successfully (container mode)")
-	}
+	report.Fail("failed to stop slapd manually: /run/slapd/slapd.pid not found or invalid", nil)
 }
 
 func containerRestart(ctx context.Context, report *LifecycleReport) {

@@ -1,7 +1,7 @@
 # -----------------------------------------
 # Stage 1: Build Go binaries
 # -----------------------------------------
-FROM golang:latest AS builder
+FROM golang:1.25-bookworm AS builder
 
 WORKDIR /src
 COPY src/go.mod src/go.sum ./
@@ -32,25 +32,27 @@ COPY --from=builder /out/ldappy_api /usr/local/bin/ldappy_api
 
 RUN mkdir -p /opt/supervisor/
 # Copy configs
-COPY supervisord.template /opt/supervisor/supervisord.template
-COPY entrypoint.sh /usr/local/bin/entrypoint.sh
+COPY docker/supervisord.template /opt/supervisor/supervisord.template
+COPY docker/entrypoint.sh /usr/local/bin/entrypoint.sh
 
 RUN chmod +x /usr/local/bin/ldappy /usr/local/bin/ldappy_api /usr/local/bin/entrypoint.sh
 
 # Install dependencies: OpenLDAP, supervisor, utils
-RUN ldappy install --container && \
+RUN apt-get update && \
     apt-get install -y --no-install-recommends \
-    supervisor tini gosu && \
+    slapd ldap-utils ca-certificates openssl procps supervisor tini gosu && \
     rm -rf /var/lib/apt/lists/* && \
-    mkdir -p /var/log/supervisor /var/log/ldap /etc/ldappy && \
-    chown -R openldap:openldap /var/log/ldap /etc/ldappy
+    mkdir -p /var/log/supervisor /var/log/ldap /var/log/ldappy /etc/ldappy /etc/ssl/ldap && \
+    chown -R openldap:openldap /var/log/ldap /var/log/ldappy /etc/ldappy /etc/ssl/ldap
 
 # Expose ports
 EXPOSE 389 636 8080
 
+VOLUME ["/var/lib/ldap", "/etc/ldap/slapd.d", "/etc/ldappy", "/etc/ssl/ldap"]
+
 # Healthcheck for LDAP availability
 HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
-  CMD ldapwhoami -x -H ldap://localhost:389 || exit 1
+  CMD ldapsearch -x -H ldap://127.0.0.1:389 -s base -b "" namingContexts >/dev/null || exit 1
 
 # Use tini for signal forwarding and clean shutdown
 ENTRYPOINT ["/usr/bin/tini", "--"]

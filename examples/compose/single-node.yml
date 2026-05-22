@@ -1,0 +1,28 @@
+services:
+  ldap:
+    image: ghcr.io/kitechsoftware/openldap:latest
+    ports:
+      - "389:389"
+      - "636:636"
+    environment:
+      LDAP_DOMAIN: example.com
+      LDAP_ORGANIZATION: Example Org
+      LDAP_ADMIN_PASSWORD_FILE: /run/secrets/ldap_admin_password
+      LDAPPY_API_ENABLED: "false"
+    secrets:
+      - ldap_admin_password
+    volumes:
+      - ldap-data:/var/lib/ldap
+      - ldap-config:/etc/ldap/slapd.d
+      - ldappy-config:/etc/ldappy
+      - ldap-certs:/etc/ssl/ldap
+
+secrets:
+  ldap_admin_password:
+    file: ./secrets/ldap_admin_password
+
+volumes:
+  ldap-data:
+  ldap-config:
+  ldappy-config:
+  ldap-certs:

@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"log"
 	"net/http"
-	"strings"
 
 	"github.com/go-ldap/ldap/v3"
 	"github.com/kitechsoftware/ldappy/internal/api/app"
@@ -29,8 +28,10 @@ func DeleteHandler(a *app.App, w http.ResponseWriter, r *http.Request) {
 	}
 	defer conn.Close()
 
-	if !strings.HasSuffix(strings.ToLower(req.DN), strings.ToLower(baseDN)) {
-		req.DN = fmt.Sprintf("%s,%s", req.DN, baseDN)
+	req.DN, err = qualifyAndValidateDN(req.DN, baseDN)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
 	}
 
 	delReq := ldap.NewDelRequest(req.DN, nil)

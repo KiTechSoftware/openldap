@@ -22,22 +22,39 @@ func SearchHandler(a *app.App, w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	conn, _, err := a.LdapConnect()
+	conn, baseDN, err := a.LdapConnect()
 	if err != nil {
 		http.Error(w, err.Error(), 500)
 		return
 	}
 	defer conn.Close()
 
+	if req.BaseDN == "" {
+		req.BaseDN = baseDN
+	}
+	req.BaseDN, err = validateDNWithinBase(req.BaseDN, baseDN)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+	if err := validateFilter(req.Filter, a.Cfg.API.MaxFilterLength); err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+
 	scope := ldap.ScopeSingleLevel
 	if req.ScopeSub {
 		scope = ldap.ScopeWholeSubtree
 	}
 
+	sizeLimit := a.Cfg.API.MaxSearchResults
+	if sizeLimit <= 0 {
+		sizeLimit = 1000
+	}
 	searchReq := ldap.NewSearchRequest(
 		req.BaseDN,
 		scope, ldap.NeverDerefAliases,
-		0, 0, false,
+		sizeLimit, 0, false,
 		req.Filter,
 		req.Attrs,
 		nil,

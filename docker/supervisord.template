@@ -20,7 +20,7 @@ capturemode=pipe
 [program:ldappy_api]
 user=__LDAP_USER__
 directory=/etc/ldappy
-command=/usr/local/bin/ldappy_api
+command=/bin/sh -c 'if [ "$LDAPPY_API_ENABLED" = "true" ]; then exec /usr/local/bin/ldappy_api; else echo "ldappy API disabled; set LDAPPY_API_ENABLED=true to start it"; exec sleep infinity; fi'
 autostart=true
 autorestart=true
 

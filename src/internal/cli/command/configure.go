@@ -6,6 +6,8 @@ import (
 
 	"github.com/fatih/color"
 	"github.com/kitechsoftware/ldappy/internal/cli/configure"
+	"github.com/kitechsoftware/ldappy/internal/cli/lifecycle"
+	"github.com/kitechsoftware/ldappy/internal/common/core"
 	"github.com/kitechsoftware/ldappy/internal/common/ui/log"
 
 	"github.com/spf13/cobra"
@@ -21,12 +23,15 @@ func ConfigureCmd(ctx context.Context) *cobra.Command {
 Examples:
   ldappy configure hash "MySecret123"
   ldappy configure reset-admin "NewPass!"
+  ldappy configure plan
+  ldappy configure apply --yes
   ldappy configure apply --file /tmp/patch.ldif
   ldappy configure backup
   ldappy configure rollback --file /var/backups/ldappy/ldap-backup.ldif --json`,
 	}
 
 	cmd.AddCommand(
+		configurePlanCmd(ctx),
 		configureHashCmd(ctx),
 		configureResetAdminCmd(ctx),
 		configureApplyCmd(ctx),
@@ -107,12 +112,17 @@ func configureResetAdminCmd(ctx context.Context) *cobra.Command {
 func configureApplyCmd(ctx context.Context) *cobra.Command {
 	var file string
 	var interactive bool
+	var isContainer bool
 
 	cmd := &cobra.Command{
 		Use:   "apply",
-		Short: "Apply an LDIF configuration patch or reconfigure interactively",
+		Short: "Apply desired ldappy configuration or an LDIF patch",
 		RunE: func(c *cobra.Command, args []string) error {
 			jsonOutput, _ := c.Root().PersistentFlags().GetBool("json")
+			dryRun, _ := c.Root().PersistentFlags().GetBool("dry-run")
+			yes, _ := c.Root().PersistentFlags().GetBool("yes")
+			noInteractive, _ := c.Root().PersistentFlags().GetBool("no-interactive")
+			cfgPath, _ := c.Root().PersistentFlags().GetString("config")
 			log.SetJSONOutput(jsonOutput)
 
 			select {
@@ -121,19 +131,51 @@ func configureApplyCmd(ctx context.Context) *cobra.Command {
 			default:
 			}
 
-			log.InfoCtx(ctx, "Applying LDIF configuration from %s", file)
-			report := configure.ApplyLDIF(ctx, file, interactive, jsonOutput)
-			if !report.Success {
-				log.ErrorCtx(ctx, "Apply failed: %s", report.ErrorMsg)
-				return fmt.Errorf("apply failed: %s", report.ErrorMsg)
+			if file != "" || interactive {
+				log.InfoCtx(ctx, "Applying LDIF configuration from %s", file)
+				report := configure.ApplyLDIF(ctx, file, interactive, jsonOutput)
+				if !report.Success {
+					log.ErrorCtx(ctx, "Apply failed: %s", report.ErrorMsg)
+					return fmt.Errorf("apply failed: %s", report.ErrorMsg)
+				}
+				log.SuccessCtx(ctx, "LDIF applied successfully.")
+				return nil
 			}
-			log.SuccessCtx(ctx, "LDIF applied successfully.")
+
+			if dryRun {
+				return configurePlanCmd(ctx).RunE(c, args)
+			}
+			if !yes {
+				if noInteractive {
+					return fmt.Errorf("configure apply changes system state; rerun with --yes")
+				}
+				return fmt.Errorf("configure apply changes system state; review `ldappy configure plan` and rerun with --yes")
+			}
+
+			cfg, err := core.Load(ctx, cfgPath)
+			if err != nil {
+				return err
+			}
+			reports := lifecycle.Apply(ctx, cfg, isContainer, jsonOutput)
+			for _, report := range reports {
+				report.Finish(jsonOutput)
+				if !report.Success {
+					return fmt.Errorf("configure apply failed: %s", report.ErrorMsg)
+				}
+			}
 			return nil
 		},
 	}
 	cmd.Flags().StringVarP(&file, "file", "f", "", "Path to LDIF file to apply")
 	cmd.Flags().BoolVarP(&interactive, "interactive", "i", false, "Run interactive dpkg-reconfigure")
-	_ = cmd.MarkFlagRequired("file")
+	cmd.Flags().BoolVar(&isContainer, "container", false, "Apply in a container environment")
+	return cmd
+}
+
+func configurePlanCmd(ctx context.Context) *cobra.Command {
+	cmd := PlanCmd(ctx)
+	cmd.Use = "plan"
+	cmd.Short = "Show desired configuration changes without applying them"
 	return cmd
 }
 

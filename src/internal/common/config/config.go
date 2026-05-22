@@ -22,24 +22,33 @@ var (
 // ---------- Types ----------
 
 type Config struct {
-	LDAP    LDAP    `toml:"ldap" json:"ldap"`
-	Modules Modules `toml:"modules" json:"modules"`
-	TLS     TLS     `toml:"tls" json:"tls"`
-	API     API     `toml:"api" json:"api"`
+	Version     string      `toml:"version" json:"version"`
+	LDAP        LDAP        `toml:"ldap" json:"ldap"`
+	Modules     Modules     `toml:"modules" json:"modules"`
+	TLS         TLS         `toml:"tls" json:"tls"`
+	API         API         `toml:"api" json:"api"`
+	Replication Replication `toml:"replication" json:"replication"`
 }
 
 type API struct {
-	Enabled bool   `toml:"enabled" json:"enabled"`
-	Host    string `toml:"host" json:"host"`
-	Port    int    `toml:"port" json:"port"`
+	Enabled          bool   `toml:"enabled" json:"enabled"`
+	Host             string `toml:"host" json:"host"`
+	Port             int    `toml:"port" json:"port"`
+	Token            string `toml:"token,omitempty" json:"-"`
+	TokenFile        string `toml:"token_file,omitempty" json:"token_file,omitempty"`
+	RequestTimeoutMS int    `toml:"request_timeout_ms" json:"request_timeout_ms"`
+	MaxBodyBytes     int64  `toml:"max_body_bytes" json:"max_body_bytes"`
+	MaxSearchResults int    `toml:"max_search_results" json:"max_search_results"`
+	MaxFilterLength  int    `toml:"max_filter_length" json:"max_filter_length"`
 }
 
 type LDAP struct {
-	Domain        string `toml:"domain" json:"domain"`
-	Organization  string `toml:"organization" json:"organization"`
-	BaseDN        string `toml:"base_dn" json:"base_dn"`
-	AdminUser     string `toml:"admin_user" json:"admin_user"`
-	AdminPassword string `toml:"admin_password" json:"admin_password"`
+	Domain            string `toml:"domain" json:"domain"`
+	Organization      string `toml:"organization" json:"organization"`
+	BaseDN            string `toml:"base_dn" json:"base_dn"`
+	AdminUser         string `toml:"admin_user" json:"admin_user"`
+	AdminPassword     string `toml:"admin_password,omitempty" json:"-"`
+	AdminPasswordFile string `toml:"admin_password_file,omitempty" json:"admin_password_file,omitempty"`
 }
 
 type Modules struct {
@@ -55,6 +64,17 @@ type TLS struct {
 	Domain   string `toml:"domain" json:"domain"`
 	CertFile string `toml:"cert_file,omitempty" json:"cert_file,omitempty"`
 	KeyFile  string `toml:"key_file,omitempty" json:"key_file,omitempty"`
+}
+
+type Replication struct {
+	Enabled          bool     `toml:"enabled" json:"enabled"`
+	Mode             string   `toml:"mode" json:"mode"`
+	ServerID         int      `toml:"server_id" json:"server_id"`
+	ProviderURI      string   `toml:"provider_uri" json:"provider_uri,omitempty"`
+	BindDN           string   `toml:"bind_dn" json:"bind_dn,omitempty"`
+	BindPasswordFile string   `toml:"bind_password_file" json:"bind_password_file,omitempty"`
+	SearchBase       string   `toml:"search_base" json:"search_base,omitempty"`
+	Hosts            []string `toml:"hosts" json:"hosts,omitempty"`
 }
 
 func (a *API) Address() string {
@@ -105,7 +125,7 @@ func Load(path string) (*Config, error) {
 
 	// Warn for unknown top-level keys
 	for key := range raw {
-		if key != "ldap" && key != "modules" && key != "tls" && key != "api" {
+		if key != "version" && key != "ldap" && key != "modules" && key != "tls" && key != "api" && key != "replication" {
 			log.Warn("Unrecognized key in config: %s", key)
 		}
 	}
@@ -167,6 +187,9 @@ func (c *Config) Save() error {
 
 // fillDefaults populates sensible defaults for missing values.
 func (c *Config) fillDefaults() {
+	if c.Version == "" {
+		c.Version = "v1"
+	}
 	if c.LDAP.Domain == "" {
 		c.LDAP.Domain = "example.com"
 	}
@@ -193,10 +216,22 @@ func (c *Config) fillDefaults() {
 	}
 
 	if c.API.Host == "" {
-		c.API.Host = "localhost"
+		c.API.Host = "127.0.0.1"
 	}
 	if c.API.Port == 0 {
 		c.API.Port = 8080
+	}
+	if c.API.RequestTimeoutMS == 0 {
+		c.API.RequestTimeoutMS = 5000
+	}
+	if c.API.MaxBodyBytes == 0 {
+		c.API.MaxBodyBytes = 1 << 20
+	}
+	if c.API.MaxSearchResults == 0 {
+		c.API.MaxSearchResults = 1000
+	}
+	if c.API.MaxFilterLength == 0 {
+		c.API.MaxFilterLength = 1024
 	}
 }
 
@@ -209,6 +244,16 @@ func (c *Config) envOverride() {
 	}
 	if v := get("LDAP_ROOT_PASSWORD"); v != "" {
 		c.LDAP.AdminPassword = v
+	}
+	if v := get("LDAP_ADMIN_PASSWORD_FILE"); v != "" {
+		c.LDAP.AdminPasswordFile = v
+	}
+	if c.LDAP.AdminPasswordFile != "" {
+		if secret, err := readSecretFile(c.LDAP.AdminPasswordFile); err == nil {
+			c.LDAP.AdminPassword = secret
+		} else {
+			log.Warn("Unable to read LDAP admin password file %s: %v", c.LDAP.AdminPasswordFile, err)
+		}
 	}
 	if v := get("LDAP_ORGANIZATION"); v != "" {
 		c.LDAP.Organization = v
@@ -256,6 +301,75 @@ func (c *Config) envOverride() {
 	if v := get("LDAP_TLS_KEY_FILE"); v != "" {
 		c.TLS.KeyFile = v
 	}
+
+	if v := get("LDAPPY_API_ENABLED"); v != "" {
+		c.API.Enabled = parseBool(v)
+	}
+	if v := get("LDAPPY_API_HOST"); v != "" {
+		c.API.Host = v
+	}
+	if v := get("LDAPPY_API_PORT"); v != "" {
+		if port, err := strconv.Atoi(v); err == nil {
+			c.API.Port = port
+		}
+	}
+	if v := get("LDAPPY_API_TOKEN"); v != "" {
+		c.API.Token = v
+	}
+	if v := get("LDAPPY_API_TOKEN_FILE"); v != "" {
+		c.API.TokenFile = v
+	}
+	if c.API.TokenFile != "" {
+		if secret, err := readSecretFile(c.API.TokenFile); err == nil {
+			c.API.Token = secret
+		} else {
+			log.Warn("Unable to read API token file %s: %v", c.API.TokenFile, err)
+		}
+	}
+	if v := get("LDAPPY_API_REQUEST_TIMEOUT_MS"); v != "" {
+		if n, err := strconv.Atoi(v); err == nil {
+			c.API.RequestTimeoutMS = n
+		}
+	}
+	if v := get("LDAPPY_API_MAX_BODY_BYTES"); v != "" {
+		if n, err := strconv.ParseInt(v, 10, 64); err == nil {
+			c.API.MaxBodyBytes = n
+		}
+	}
+	if v := get("LDAPPY_API_MAX_SEARCH_RESULTS"); v != "" {
+		if n, err := strconv.Atoi(v); err == nil {
+			c.API.MaxSearchResults = n
+		}
+	}
+	if v := get("LDAPPY_API_MAX_FILTER_LENGTH"); v != "" {
+		if n, err := strconv.Atoi(v); err == nil {
+			c.API.MaxFilterLength = n
+		}
+	}
+
+	if v := get("LDAPPY_REPLICATION_ENABLED"); v != "" {
+		c.Replication.Enabled = parseBool(v)
+	}
+	if v := get("LDAPPY_REPLICATION_MODE"); v != "" {
+		c.Replication.Mode = v
+	}
+	if v := get("LDAPPY_REPLICATION_SERVER_ID"); v != "" {
+		if n, err := strconv.Atoi(v); err == nil {
+			c.Replication.ServerID = n
+		}
+	}
+	if v := get("LDAPPY_REPLICATION_PROVIDER_URI"); v != "" {
+		c.Replication.ProviderURI = v
+	}
+	if v := get("LDAPPY_REPLICATION_BIND_DN"); v != "" {
+		c.Replication.BindDN = v
+	}
+	if v := get("LDAPPY_REPLICATION_BIND_PASSWORD_FILE"); v != "" {
+		c.Replication.BindPasswordFile = v
+	}
+	if v := get("LDAPPY_REPLICATION_SEARCH_BASE"); v != "" {
+		c.Replication.SearchBase = v
+	}
 }
 
 // domainToBaseDN converts "example.com" → "dc=example,dc=com"
@@ -272,6 +386,14 @@ func domainToBaseDN(domain string) string {
 func parseBool(v string) bool {
 	v = strings.ToLower(strings.TrimSpace(v))
 	return v == "1" || v == "true" || v == "yes" || v == "on"
+}
+
+func readSecretFile(path string) (string, error) {
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return "", err
+	}
+	return strings.TrimRight(string(data), "\r\n"), nil
 }
 
 // Validate checks required fields and consistency.
@@ -291,6 +413,38 @@ func (c *Config) Validate() error {
 		}
 		if c.TLS.Method != "openssl" && c.TLS.Method != "letsencrypt" {
 			return fmt.Errorf("invalid tls.method: %s", c.TLS.Method)
+		}
+	}
+	if c.API.Enabled && c.API.Token == "" {
+		return fmt.Errorf("api.enabled requires a readable api.token or api.token_file")
+	}
+	if c.API.RequestTimeoutMS < 0 {
+		return fmt.Errorf("api.request_timeout_ms cannot be negative")
+	}
+	if c.API.MaxBodyBytes < 1 {
+		return fmt.Errorf("api.max_body_bytes must be positive")
+	}
+	if c.API.MaxSearchResults < 1 {
+		return fmt.Errorf("api.max_search_results must be positive")
+	}
+	if c.API.MaxFilterLength < 1 {
+		return fmt.Errorf("api.max_filter_length must be positive")
+	}
+	if c.Replication.Enabled {
+		if c.Replication.Mode != "provider-consumer" && c.Replication.Mode != "mirror" {
+			return fmt.Errorf("invalid replication.mode: %s", c.Replication.Mode)
+		}
+		if c.Replication.ServerID <= 0 {
+			return fmt.Errorf("replication.server_id must be positive")
+		}
+		if c.Replication.SearchBase == "" {
+			return fmt.Errorf("missing replication.search_base")
+		}
+		if c.Replication.Mode == "provider-consumer" && c.Replication.ProviderURI == "" {
+			return fmt.Errorf("missing replication.provider_uri")
+		}
+		if c.Replication.Mode == "mirror" && len(c.Replication.Hosts) < 2 {
+			return fmt.Errorf("replication.hosts requires at least two hosts for mirror mode")
 		}
 	}
 	return nil
@@ -323,6 +477,7 @@ func (c *Config) LDAPURL() string {
 // Default returns a valid default configuration.
 func Default() Config {
 	return Config{
+		Version: "v1",
 		LDAP: LDAP{
 			Domain:        "example.com",
 			Organization:  "Example Org",
@@ -344,9 +499,16 @@ func Default() Config {
 			KeyFile:  "",
 		},
 		API: API{
-			Enabled: false,
-			Host:    "localhost",
-			Port:    8080,
+			Enabled:          false,
+			Host:             "127.0.0.1",
+			Port:             8080,
+			RequestTimeoutMS: 5000,
+			MaxBodyBytes:     1 << 20,
+			MaxSearchResults: 1000,
+			MaxFilterLength:  1024,
+		},
+		Replication: Replication{
+			Mode: "provider-consumer",
 		},
 	}
 }

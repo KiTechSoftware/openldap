@@ -17,6 +17,9 @@ var (
 	jsonOutput bool
 	verbose    bool
 	cfgPath    string
+	dryRun     bool
+	yes        bool
+	noInteractive bool
 )
 
 func main() {
@@ -51,17 +54,25 @@ func run(ctx context.Context) error {
 	root.PersistentFlags().BoolVarP(&jsonOutput, "json", "j", false, "Output results in JSON format")
 	root.PersistentFlags().BoolVarP(&verbose, "verbose", "v", false, "Enable verbose debug logging")
 	root.PersistentFlags().StringVarP(&cfgPath, "config", "C", "", "Path to configuration file")
+	root.PersistentFlags().BoolVar(&dryRun, "dry-run", false, "Preview the operation without applying changes")
+	root.PersistentFlags().BoolVarP(&yes, "yes", "y", false, "Assume yes for confirmation prompts")
+	root.PersistentFlags().BoolVar(&noInteractive, "no-interactive", false, "Disable interactive prompts")
 	// Pass context into all subcommands
 	root.AddCommand(
 		command.PurgeCmd(ctx),
 		command.InstallCmd(ctx),
 		command.InitCmd(ctx),
+		command.ConfigCmd(ctx),
 		command.VerifyCmd(ctx),
 		command.VersionCmd(ctx),
 		command.UpgradeCmd(ctx),
 		command.ConfigureCmd(ctx),
 		command.ServiceCmd(ctx),
 		command.StatusCmd(ctx),
+		command.BackupCmd(ctx),
+		command.RestoreCmd(ctx),
+		command.ReplicationCmd(ctx),
+		command.DoctorCmd(ctx),
 	)
 
 	return root.ExecuteContext(ctx)

@@ -56,6 +56,26 @@ These include service state, configuration validity, schema correctness, and net
 			return nil
 		},
 	}
+	cmd.AddCommand(verifyTLSCmd(ctx))
 
 	return cmd
+}
+
+func verifyTLSCmd(ctx context.Context) *cobra.Command {
+	return &cobra.Command{
+		Use:   "tls",
+		Short: "Verify LDAPS TLS connectivity",
+		RunE: func(c *cobra.Command, args []string) error {
+			select {
+			case <-ctx.Done():
+				return ctx.Err()
+			default:
+			}
+			if err := verify.TlsEnabled(ctx); err != nil {
+				return err
+			}
+			log.SuccessCtx(ctx, "TLS verified on port 636")
+			return nil
+		},
+	}
 }

@@ -23,6 +23,28 @@ func TestDefaultsAndEnvOverride(t *testing.T) {
 	assert.Equal(t, "dc=acme,dc=org", cfg.LDAP.BaseDN)
 }
 
+func TestSecretFileOverrides(t *testing.T) {
+	dir := t.TempDir()
+	adminSecret := filepath.Join(dir, "admin_password")
+	apiSecret := filepath.Join(dir, "api_token")
+	assert.NoError(t, os.WriteFile(adminSecret, []byte("admin-secret\n"), 0o600))
+	assert.NoError(t, os.WriteFile(apiSecret, []byte("api-secret\n"), 0o600))
+
+	os.Setenv("LDAP_ADMIN_PASSWORD_FILE", adminSecret)
+	os.Setenv("LDAPPY_API_TOKEN_FILE", apiSecret)
+	os.Setenv("LDAPPY_API_ENABLED", "true")
+	defer os.Unsetenv("LDAP_ADMIN_PASSWORD_FILE")
+	defer os.Unsetenv("LDAPPY_API_TOKEN_FILE")
+	defer os.Unsetenv("LDAPPY_API_ENABLED")
+
+	cfg := Default()
+	cfg.envOverride()
+
+	assert.Equal(t, "admin-secret", cfg.LDAP.AdminPassword)
+	assert.Equal(t, "api-secret", cfg.API.Token)
+	assert.NoError(t, cfg.Validate())
+}
+
 func TestSaveAndLoad(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "config.toml")

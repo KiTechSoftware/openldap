@@ -164,7 +164,7 @@ func Init(ctx context.Context, cfg *config.Config, jsonOutput bool, force bool) 
 		}
 		cfg.LDAP.AdminPassword = p
 		_ = cfg.Save()
-		log.WarnCtx(ctx, "Generated random LDAP admin password: %s", cfg.LDAP.AdminPassword)
+		log.WarnCtx(ctx, "Generated random LDAP admin password and saved it to the ldappy config; use --print-credentials only in trusted terminals.")
 	}
 
 	// 2. Hash admin password (SHA512 → SSHA fallback)
