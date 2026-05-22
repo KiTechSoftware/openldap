@@ -31,11 +31,12 @@ COPY --from=builder /out/ldappy /usr/local/bin/ldappy
 COPY --from=builder /out/ldappy_api /usr/local/bin/ldappy_api
 
 RUN mkdir -p /opt/supervisor/
-# Copy configs
+# Copy configs and scripts
 COPY docker/supervisord.template /opt/supervisor/supervisord.template
 COPY docker/entrypoint.sh /usr/local/bin/entrypoint.sh
+COPY scripts/healthcheck.sh /usr/local/bin/healthcheck.sh
 
-RUN chmod +x /usr/local/bin/ldappy /usr/local/bin/ldappy_api /usr/local/bin/entrypoint.sh
+RUN chmod +x /usr/local/bin/ldappy /usr/local/bin/ldappy_api /usr/local/bin/entrypoint.sh /usr/local/bin/healthcheck.sh
 
 # Install dependencies: OpenLDAP, supervisor, utils
 RUN apt-get update && \
@@ -53,9 +54,9 @@ EXPOSE 389 636 8080
 
 VOLUME ["/var/lib/ldap", "/etc/ldap/slapd.d", "/etc/ldappy", "/etc/ssl/ldap"]
 
-# Healthcheck for LDAP availability
+# Healthcheck for LDAP availability (basic anonymous check first, then authenticated if credentials available)
 HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
-  CMD ldapsearch -x -H ldap://127.0.0.1:389 -s base -b "" namingContexts >/dev/null || exit 1
+  CMD /usr/local/bin/healthcheck.sh combined || exit 1
 
 # Use tini for signal forwarding and clean shutdown
 ENTRYPOINT ["/usr/bin/tini", "--"]
