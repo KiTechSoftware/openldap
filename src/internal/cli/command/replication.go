@@ -54,6 +54,10 @@ func replicationApplyCmd(ctx context.Context) *cobra.Command {
 		Use:   "apply",
 		Short: "Apply provider/consumer replication configuration",
 		RunE: func(c *cobra.Command, args []string) error {
+			if jsonOutput, _ := c.Root().PersistentFlags().GetBool("json"); jsonOutput {
+				log.SetJSONOutput(true)
+			}
+
 			yes, _ := c.Root().PersistentFlags().GetBool("yes")
 			dryRun, _ := c.Root().PersistentFlags().GetBool("dry-run")
 			cfgPath, _ := c.Root().PersistentFlags().GetString("config")
@@ -82,6 +86,10 @@ func replicationVerifyCmd(ctx context.Context) *cobra.Command {
 		Use:   "verify",
 		Short: "Validate replication configuration",
 		RunE: func(c *cobra.Command, args []string) error {
+			if jsonOutput, _ := c.Root().PersistentFlags().GetBool("json"); jsonOutput {
+				log.SetJSONOutput(true)
+			}
+
 			cfg, _, err := loadDesiredConfig(ctx, c)
 			if err != nil {
 				return err
@@ -100,6 +108,10 @@ func replicationStatusCmd(ctx context.Context) *cobra.Command {
 		Use:   "status",
 		Short: "Show configured replication status",
 		RunE: func(c *cobra.Command, args []string) error {
+			if jsonOutput, _ := c.Root().PersistentFlags().GetBool("json"); jsonOutput {
+				log.SetJSONOutput(true)
+			}
+
 			cfg, jsonOutput, err := loadDesiredConfig(ctx, c)
 			if err != nil {
 				return err

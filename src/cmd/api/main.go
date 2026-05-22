@@ -2,26 +2,42 @@ package main
 
 import (
 	"context"
-	"log"
+	"os"
 
 	"github.com/kitechsoftware/ldappy/internal/api/app"
 	"github.com/kitechsoftware/ldappy/internal/api/handlers"
 	"github.com/kitechsoftware/ldappy/internal/common/core"
+	"github.com/kitechsoftware/ldappy/internal/common/ui/log"
 )
 
 func main() {
 	ctx := context.Background()
+
+	// Enable JSON logging if LDAPPY_API_JSON_LOGS=true or LDAPPY_JSON_LOGS=true
+	if os.Getenv("LDAPPY_API_JSON_LOGS") == "true" || os.Getenv("LDAPPY_JSON_LOGS") == "true" {
+		log.SetJSONOutput(true)
+	}
+
+	// Enable debug logging if LDAPPY_DEBUG=true
+	if os.Getenv("LDAPPY_DEBUG") != "" {
+		log.EnableDebug()
+	}
+
 	cfg, err := core.Load(ctx, "")
 	if err != nil {
-		log.Fatalf("❌ Failed to load config: %v", err)
+		log.ErrorCtx(ctx, "Failed to load config: %v", err)
+		os.Exit(1)
 	}
 	if !cfg.API.Enabled {
-		log.Printf("ldappy API disabled; set LDAPPY_API_ENABLED=true to start it")
+		log.InfoCtx(ctx, "ldappy API disabled; set LDAPPY_API_ENABLED=true to start it")
 		return
 	}
 	if cfg.API.Token == "" {
-		log.Fatalf("❌ API enabled but no bearer token configured; set LDAPPY_API_TOKEN or LDAPPY_API_TOKEN_FILE")
+		log.ErrorCtx(ctx, "API enabled but no bearer token configured; set LDAPPY_API_TOKEN or LDAPPY_API_TOKEN_FILE")
+		os.Exit(1)
 	}
+
+	log.SuccessCtx(ctx, "Loading configuration successful")
 
 	application := app.NewApp(ctx, cfg)
 
@@ -36,8 +52,11 @@ func main() {
 	application.AddRouteWithPolicy("/v1/password/hash", "POST", app.RoleWrite, handlers.PasswordHashHandler)
 	application.AddRouteWithPolicy("/v1/password/reset", "POST", app.RoleAdmin, handlers.PasswordResetHandler)
 
+	log.InfoCtx(ctx, "Starting API server on %s", cfg.API.Address())
+
 	// Start the server
 	if err := application.Start(); err != nil {
-		log.Fatalf("❌ Failed to start: %v", err)
+		log.ErrorCtx(ctx, "Failed to start: %v", err)
+		os.Exit(1)
 	}
 }

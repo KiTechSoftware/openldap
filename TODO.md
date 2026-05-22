@@ -131,7 +131,7 @@
 - [x] Unify log paths between entrypoint and supervisor (all via stdout/stderr to /proc/self/fd/1 and /proc/self/fd/2).
 - [x] Send service logs to stdout/stderr where possible (supervisord writes to stdout/stderr, piped through tini).
 - [x] Keep file logs optional (can be added via LDAP_LOG_DIR if needed).
-- [ ] Add JSON logs option for API and CLI (planned for future enhancement).
+- [x] Add JSON logs option for API and CLI (--json flag for CLI, LDAPPY_API_JSON_LOGS and LDAPPY_JSON_LOGS env vars for API).
 
 ### Acceptance criteria
 

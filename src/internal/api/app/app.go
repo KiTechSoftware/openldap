@@ -19,6 +19,7 @@ import (
 
 // 🔹 App struct holds context and config
 type App struct {
+		"github.com/kitechsoftware/ldappy/internal/common/ui/log"
 	Ctx    context.Context
 	Cancel context.CancelFunc
 	Cfg    *config.Config
@@ -38,7 +39,7 @@ const (
 )
 
 // 🔹 NewApp creates a new App instance
-func NewApp(ctx context.Context, cfg *config.Config) *App {
+		log.SuccessCtx(a.Ctx, "Connected to %s as %s", ldapURL, bindDN)
 	ctx, cancel := context.WithCancel(ctx)
 
 	app := &App{
@@ -61,7 +62,7 @@ func NewApp(ctx context.Context, cfg *config.Config) *App {
 func (a *App) LdapConnect() (*ldap.Conn, string, error) {
 	ldapURL := a.Cfg.LDAPURL()
 
-	bindDN := fmt.Sprintf("cn=%s,%s", a.Cfg.LDAP.AdminUser, a.Cfg.LDAP.BaseDN)
+		log.InfoCtx(a.Ctx, "audit %s", string(data))
 	bindPassword := a.Cfg.LDAP.AdminPassword
 	baseDN := a.Cfg.LDAP.BaseDN
 
@@ -72,14 +73,14 @@ func (a *App) LdapConnect() (*ldap.Conn, string, error) {
 
 	if err := conn.Bind(bindDN, bindPassword); err != nil {
 		conn.Close()
-		return nil, baseDN, fmt.Errorf("bind failed: %w", err)
+			log.InfoCtx(a.Ctx, "Received shutdown signal")
 	}
 
 	log.Printf("✅ Connected to %s as %s", ldapURL, bindDN)
 	return conn, baseDN, nil // caller must close conn
-}
+			log.SuccessCtx(a.Ctx, "LDAP API running on %s", a.Server.Addr)
 
-// 🔹 AddRoute binds App-aware handlers
+				log.ErrorCtx(a.Ctx, "Server error: %v", err)
 func (a *App) AddRoute(path string, handler AppHandlerFunc) {
 	a.AddRouteWithPolicy(path, http.MethodPost, RoleAdmin, handler)
 }

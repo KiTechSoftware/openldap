@@ -30,6 +30,10 @@ func ApplyCmd(ctx context.Context) *cobra.Command {
 		Use:   "apply",
 		Short: "Apply configuration and update system state (install, init, and configure OpenLDAP)",
 		RunE: func(c *cobra.Command, args []string) error {
+			if jsonOutput {
+				log.SetJSONOutput(true)
+			}
+
 			desired, err := config.Load(cfgPath)
 			if err != nil {
 				return err
