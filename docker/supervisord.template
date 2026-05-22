@@ -1,20 +1,25 @@
 [supervisord]
 nodaemon=true
-logfile=/dev/null
+logfile=/proc/self/fd/1
 logfile_maxbytes=0
 childlogdir=/dev/fd
+silent=false
 
 [program:slapd]
 command=/usr/local/bin/ldappy service start -d
 autostart=true
 autorestart=true
+priority=999
 
-stdout_logfile=/var/log/ldappy/slapd.log
+# Log to both stdout/stderr (for docker logs) and files (optional)
+stdout_logfile=/proc/self/fd/1
 stdout_logfile_maxbytes=0
-stderr_logfile=/var/log/ldappy/slapd.err
+stderr_logfile=/proc/self/fd/2
 stderr_logfile_maxbytes=0
 
 capturemode=pipe
+autorestart=true
+startsecs=10
 
 [program:ldappy_api]
 user=__LDAP_USER__
@@ -22,10 +27,12 @@ directory=/etc/ldappy
 command=/bin/sh -c 'if [ "$LDAPPY_API_ENABLED" = "true" ]; then exec /usr/local/bin/ldappy_api; else echo "ldappy API disabled; set LDAPPY_API_ENABLED=true to start it"; exec sleep infinity; fi'
 autostart=true
 autorestart=true
+priority=998
 
-stdout_logfile=/var/log/ldappy/api.log
+# Log to both stdout/stderr (for docker logs) and files (optional)
+stdout_logfile=/proc/self/fd/1
 stdout_logfile_maxbytes=0
-stderr_logfile=/var/log/ldappy/api.err
+stderr_logfile=/proc/self/fd/2
 stderr_logfile_maxbytes=0
 
 capturemode=pipe

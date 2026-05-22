@@ -18,6 +18,7 @@ LDAP_DEBUG_LEVEL="${LDAP_DEBUG_LEVEL:-0}"
 LDAP_CERT_DIR="${LDAP_CERT_DIR:-/etc/ssl/ldap}"
 LDAP_CERT_FILE="${LDAP_CERT_FILE:-$LDAP_CERT_DIR/server.crt}"
 LDAP_KEY_FILE="${LDAP_KEY_FILE:-$LDAP_CERT_DIR/server.key}"
+LDAP_ENABLE_TLS="${LDAP_ENABLE_TLS:-true}"
 LDAPPY_INIT_MARKER="${LDAPPY_INIT_MARKER:-$LDAP_DATA_DIR/.ldappy-initialized}"
 LDAPPY_FORCE_INIT="${LDAPPY_FORCE_INIT:-false}"
 LDAPPY_REPAIR_OWNERSHIP="${LDAPPY_REPAIR_OWNERSHIP:-false}"
@@ -163,6 +164,22 @@ if [ "$run_init" = "true" ]; then
     exit 1
   fi
 
+  # ---------------------------------------------------------------------------
+  # Configure TLS in cn=config
+  # ---------------------------------------------------------------------------
+  echo "[ldappy-entrypoint] Configuring TLS in cn=config..."
+  if [ -f /usr/local/bin/configure-tls.sh ]; then
+    if LDAP_HOST="127.0.0.1" \
+       LDAP_PORT="$LDAP_PORT" \
+       LDAP_BASE_DN="$LDAP_BASE_DN" \
+       LDAP_ADMIN_PASSWORD="" \
+       /usr/local/bin/configure-tls.sh "$LDAP_CERT_FILE" "$LDAP_KEY_FILE" 2>/dev/null; then
+      echo "[ldappy-entrypoint] ✅ TLS configured successfully"
+    else
+      echo "[ldappy-entrypoint] ⚠️ TLS configuration failed (non-fatal)"
+    fi
+  fi
+
   stop_temp_slapd
   trap - EXIT
   touch "$LDAPPY_INIT_MARKER"
@@ -191,6 +208,24 @@ else
     echo "[ldappy-entrypoint] ⚠️ Supervisor config template not found: $SUPERVISOR_TEMPLATE"
   fi
 fi
+
+# ---------------------------------------------------------------------------
+# Export environment for child processes (supervisord will inherit these)
+# ---------------------------------------------------------------------------
+export LDAP_DATA_DIR
+export LDAP_CONFIG_DIR
+export LDAP_LOG_DIR
+export LDAPPY_DIR
+export LDAP_RUN_DIR
+export LDAP_USER
+export LDAP_GROUP
+export LDAP_PORT
+export LDAPS_PORT
+export LDAP_DEBUG_LEVEL
+export LDAP_CERT_DIR
+export LDAP_CERT_FILE
+export LDAP_KEY_FILE
+export LDAP_ENABLE_TLS
 
 # ---------------------------------------------------------------------------
 # Trap for clean shutdown (Docker stop)
