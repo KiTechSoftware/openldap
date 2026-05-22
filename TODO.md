@@ -5,6 +5,7 @@
 **Last Updated:** 2026-05-22
 
 ### Phase 1 ✅ Completed
+
 - **v0.1.0-alpha**: Safe Single-Node Bootstrap — ✅ **100% Complete**
 - **v0.2.0-alpha**: Production-Safe Single Node — ✅ **75% Complete**
   - Runtime security: ✅ Done
@@ -13,12 +14,14 @@
   - Logging unification: ⏳ Not started
 
 ### Key Deliverables Created
+
 - ✅ [scripts/test-persistence.sh](scripts/test-persistence.sh) — Full container persistence test
 - ✅ [scripts/healthcheck.sh](scripts/healthcheck.sh) — Enhanced multi-mode healthcheck (basic, auth, combined)
 - ✅ Updated Dockerfile with new healthcheck script
 - ✅ Verified all v0.1 and v0.2 runtime requirements are implemented
 
 ### Next Priority
+
 1. Complete v0.2 TLS into cn=config
 2. Unify logging in v0.2
 3. Add v0.3 CLI idempotency tests
@@ -32,40 +35,40 @@
 
 ### Container lifecycle
 
-* [x] Replace unconditional `ldappy init --force` with marker-based initialization.
-* [x] Add `LDAPPY_FORCE_INIT=true` for explicit destructive reinitialization.
-* [x] Add first-run detection using a marker file, for example:
+- [x] Replace unconditional `ldappy init --force` with marker-based initialization.
+- [x] Add `LDAPPY_FORCE_INIT=true` for explicit destructive reinitialization.
+- [x] Add first-run detection using a marker file, for example:
 
 ```text
 /var/lib/ldap/.ldappy-initialized
 ```
 
-* [x] Ensure restarts never overwrite existing `/var/lib/ldap`.
-* [x] Ensure restarts never overwrite existing `/etc/ldap/slapd.d`.
-* [x] Add startup mode logging:
+- [x] Ensure restarts never overwrite existing `/var/lib/ldap`.
+- [x] Ensure restarts never overwrite existing `/etc/ldap/slapd.d`.
+- [x] Add startup mode logging:
 
-  * [x] first boot
-  * [x] normal restart
-  * [x] forced reinit
-  * [x] config-only repair
+  - [x] first boot
+  - [x] normal restart
+  - [x] forced reinit
+  - [x] config-only repair
 
 ### Dockerfile
 
-* [x] Pin builder image instead of `golang:latest` (using 1.25-bookworm).
-* [x] Install OS dependencies before running `ldappy install`.
-* [x] Add `apt-get update`.
-* [x] Remove apt cache after install.
-* [x] Ensure `ldap-utils`, `openssl`, `tini`, `supervisor`, and `gosu` are installed.
-* [x] Add OCI labels:
+- [x] Pin builder image instead of `golang:latest` (using 1.25-bookworm).
+- [x] Install OS dependencies before running `ldappy install`.
+- [x] Add `apt-get update`.
+- [x] Remove apt cache after install.
+- [x] Ensure `ldap-utils`, `openssl`, `tini`, `supervisor`, and `gosu` are installed.
+- [x] Add OCI labels:
 
-  * [x] source repo
-  * [x] version
-  * [x] license
-  * [x] description
+  - [x] source repo
+  - [x] version
+  - [x] license
+  - [x] description
 
 ### Persistence
 
-* [x] Document required persistent paths:
+- [x] Document required persistent paths:
 
 ```text
 /var/lib/ldap
@@ -74,20 +77,20 @@
 /etc/ssl/ldap
 ```
 
-* [x] Add `VOLUME` declarations if desired.
-* [x] Add restart persistence test (`scripts/test-persistence.sh`):
+- [x] Add `VOLUME` declarations if desired.
+- [x] Add restart persistence test (`scripts/test-persistence.sh`):
 
-  * [x] start container
-  * [x] add LDAP entry
-  * [x] restart container
-  * [x] verify entry still exists
+  - [x] start container
+  - [x] add LDAP entry
+  - [x] restart container
+  - [x] verify entry still exists
 
 ### Acceptance criteria
 
-* [x] Container can start cleanly.
-* [x] Container can restart without data loss.
-* [x] Forced init requires explicit opt-in.
-* [x] Basic LDAP bind/search works after restart.
+- [x] Container can start cleanly.
+- [x] Container can restart without data loss.
+- [x] Forced init requires explicit opt-in.
+- [x] Basic LDAP bind/search works after restart.
 
 ---
 
@@ -97,24 +100,24 @@
 
 ### Runtime security
 
-* [x] Ensure `slapd` runs as `openldap`, not root (using `-u` flag in service.go).
-* [x] Ensure API process runs as non-root (supervisord user directive).
-* [x] Remove broad `pkill slapd`; track PID explicitly during temporary startup (using pidfile).
-* [x] Ensure file permissions are correct:
+- [x] Ensure `slapd` runs as `openldap`, not root (using `-u` flag in service.go).
+- [x] Ensure API process runs as non-root (supervisord user directive).
+- [x] Remove broad `pkill slapd`; track PID explicitly during temporary startup (using pidfile).
+- [x] Ensure file permissions are correct:
 
-  * [x] private keys `0600` (chmod 600 in entrypoint)
-  * [x] LDAP config owned by `openldap` (chown in entrypoint)
-  * [x] data directory owned by `openldap` (chown in entrypoint)
-* [x] Avoid recursive `chown -R` on every startup unless explicitly requested (only with LDAPPY_REPAIR_OWNERSHIP).
+  - [x] private keys `0600` (chmod 600 in entrypoint)
+  - [x] LDAP config owned by `openldap` (chown in entrypoint)
+  - [x] data directory owned by `openldap` (chown in entrypoint)
+- [x] Avoid recursive `chown -R` on every startup unless explicitly requested (only with LDAPPY_REPAIR_OWNERSHIP).
 
 ### TLS
 
-* [ ] Configure generated certs into `cn=config`.
-* [ ] Support user-provided certs.
-* [ ] Support CA certificate.
-* [ ] Support StartTLS.
-* [ ] Support LDAPS.
-* [ ] Add TLS verification command:
+- [ ] Configure generated certs into `cn=config`.
+- [ ] Support user-provided certs.
+- [ ] Support CA certificate.
+- [ ] Support StartTLS.
+- [ ] Support LDAPS.
+- [ ] Add TLS verification command:
 
 ```bash
 ldappy verify tls
@@ -122,24 +125,24 @@ ldappy verify tls
 
 ### Healthchecks
 
-* [x] Replace anonymous `ldapwhoami` healthcheck (now using `healthcheck.sh`).
-* [x] Add base DSE healthcheck (in healthcheck.sh basic mode).
-* [x] Add optional authenticated healthcheck (healthcheck.sh auth mode).
-* [x] Ensure healthcheck does not require exposing admin password in Dockerfile (uses env vars).
+- [x] Replace anonymous `ldapwhoami` healthcheck (now using `healthcheck.sh`).
+- [x] Add base DSE healthcheck (in healthcheck.sh basic mode).
+- [x] Add optional authenticated healthcheck (healthcheck.sh auth mode).
+- [x] Ensure healthcheck does not require exposing admin password in Dockerfile (uses env vars).
 
 ### Logging
 
-* [ ] Unify log paths between entrypoint and supervisor.
-* [ ] Send service logs to stdout/stderr where possible.
-* [ ] Keep file logs optional.
-* [ ] Add JSON logs option for API and CLI.
+- [ ] Unify log paths between entrypoint and supervisor.
+- [ ] Send service logs to stdout/stderr where possible.
+- [ ] Keep file logs optional.
+- [ ] Add JSON logs option for API and CLI.
 
 ### Acceptance criteria
 
-* [x] Single-node container runs safely as non-root services.
-* [x] TLS works with generated and mounted certificates (certs generated in entrypoint).
-* [x] Healthcheck reflects actual LDAP readiness (enhanced healthcheck script).
-* [x] Logs are visible with `docker logs` (through tini and supervisord).
+- [x] Single-node container runs safely as non-root services.
+- [x] TLS works with generated and mounted certificates (certs generated in entrypoint).
+- [x] Healthcheck reflects actual LDAP readiness (enhanced healthcheck script).
+- [x] Logs are visible with `docker logs` (through tini and supervisord).
 
 ---
 
@@ -149,7 +152,7 @@ ldappy verify tls
 
 ### CLI command model
 
-* [ ] Define stable command groups:
+- [ ] Define stable command groups:
 
 ```text
 ldappy install
@@ -163,57 +166,57 @@ ldappy replication
 ldappy doctor
 ```
 
-* [ ] Add `--dry-run` support where applicable.
-* [ ] Add `--json` output for automation.
-* [ ] Add `--config` support consistently across all commands.
-* [ ] Add `--yes` / `--no-interactive` for CI usage.
+- [ ] Add `--dry-run` support where applicable.
+- [ ] Add `--json` output for automation.
+- [ ] Add `--config` support consistently across all commands.
+- [ ] Add `--yes` / `--no-interactive` for CI usage.
 
 ### State management
 
-* [ ] Separate desired config from observed state.
-* [ ] Add state inspection command:
+- [ ] Separate desired config from observed state.
+- [ ] Add state inspection command:
 
 ```bash
 ldappy status --json
 ```
 
-* [ ] Add diff command:
+- [ ] Add diff command:
 
 ```bash
 ldappy configure plan
 ```
 
-* [ ] Make config apply idempotent.
+- [ ] Make config apply idempotent.
 
 ### Backup and restore
 
-* [ ] Add config backup:
+- [ ] Add config backup:
 
 ```bash
 ldappy backup config
 ```
 
-* [ ] Add data backup:
+- [ ] Add data backup:
 
 ```bash
 ldappy backup data
 ```
 
-* [ ] Add full backup:
+- [ ] Add full backup:
 
 ```bash
 ldappy backup full
 ```
 
-* [ ] Add restore command.
-* [ ] Add restore safety checks.
+- [ ] Add restore command.
+- [ ] Add restore safety checks.
 
 ### Acceptance criteria
 
-* [ ] CLI can initialize, verify, backup, and restore a single-node instance.
-* [ ] CLI commands are idempotent.
-* [ ] CLI supports machine-readable output.
-* [ ] CLI can be used in CI scripts.
+- [ ] CLI can initialize, verify, backup, and restore a single-node instance.
+- [ ] CLI commands are idempotent.
+- [ ] CLI supports machine-readable output.
+- [ ] CLI can be used in CI scripts.
 
 ---
 
@@ -223,22 +226,22 @@ ldappy backup full
 
 ### API defaults
 
-* [ ] API disabled by default.
-* [ ] API binds to `127.0.0.1` by default.
-* [ ] API requires explicit enablement:
+- [ ] API disabled by default.
+- [ ] API binds to `127.0.0.1` by default.
+- [ ] API requires explicit enablement:
 
 ```env
 LDAPPY_API_ENABLED=true
 ```
 
-* [ ] API refuses to start without auth when enabled.
+- [ ] API refuses to start without auth when enabled.
 
 ### Authentication
 
-* [ ] Add bearer token auth.
-* [ ] Add constant-time token comparison.
-* [ ] Add optional mTLS support.
-* [ ] Add API token loading from file:
+- [ ] Add bearer token auth.
+- [ ] Add constant-time token comparison.
+- [ ] Add optional mTLS support.
+- [ ] Add API token loading from file:
 
 ```env
 LDAPPY_API_TOKEN_FILE=/run/secrets/ldappy_api_token
@@ -246,50 +249,50 @@ LDAPPY_API_TOKEN_FILE=/run/secrets/ldappy_api_token
 
 ### Authorization
 
-* [ ] Split read-only and admin routes.
-* [ ] Add role model:
+- [ ] Split read-only and admin routes.
+- [ ] Add role model:
 
-  * [ ] read
-  * [ ] write
-  * [ ] admin
-* [ ] Protect password reset route.
-* [ ] Protect delete route.
+  - [ ] read
+  - [ ] write
+  - [ ] admin
+- [ ] Protect password reset route.
+- [ ] Protect delete route.
 
 ### Request safety
 
-* [ ] Enforce HTTP methods.
-* [ ] Add request body size limits.
-* [ ] Validate JSON content type.
-* [ ] Validate DNs with LDAP DN parser.
-* [ ] Validate search base is within allowed suffix.
-* [ ] Limit search scope.
-* [ ] Limit search result count.
-* [ ] Limit LDAP filter length.
-* [ ] Add request timeout.
+- [ ] Enforce HTTP methods.
+- [ ] Add request body size limits.
+- [ ] Validate JSON content type.
+- [ ] Validate DNs with LDAP DN parser.
+- [ ] Validate search base is within allowed suffix.
+- [ ] Limit search scope.
+- [ ] Limit search result count.
+- [ ] Limit LDAP filter length.
+- [ ] Add request timeout.
 
 ### Audit logging
 
-* [ ] Audit every mutation:
+- [ ] Audit every mutation:
 
-  * [ ] add
-  * [ ] modify
-  * [ ] delete
-  * [ ] password reset
-* [ ] Include:
+  - [ ] add
+  - [ ] modify
+  - [ ] delete
+  - [ ] password reset
+- [ ] Include:
 
-  * [ ] timestamp
-  * [ ] request ID
-  * [ ] actor
-  * [ ] operation
-  * [ ] target DN
-  * [ ] result
+  - [ ] timestamp
+  - [ ] request ID
+  - [ ] actor
+  - [ ] operation
+  - [ ] target DN
+  - [ ] result
 
 ### Acceptance criteria
 
-* [ ] API cannot start insecurely by accident.
-* [ ] Mutating routes require authentication.
-* [ ] DNs and filters are validated.
-* [ ] Mutations are auditable.
+- [ ] API cannot start insecurely by accident.
+- [ ] Mutating routes require authentication.
+- [ ] DNs and filters are validated.
+- [ ] Mutations are auditable.
 
 ---
 
@@ -299,12 +302,12 @@ LDAPPY_API_TOKEN_FILE=/run/secrets/ldappy_api_token
 
 ### Configuration
 
-* [ ] Finalize config schema.
-* [ ] Support env vars.
-* [ ] Support TOML config.
-* [ ] Support Docker secrets.
-* [ ] Avoid plaintext defaults for production passwords.
-* [ ] Add config validation:
+- [ ] Finalize config schema.
+- [ ] Support env vars.
+- [ ] Support TOML config.
+- [ ] Support Docker secrets.
+- [ ] Avoid plaintext defaults for production passwords.
+- [ ] Add config validation:
 
 ```bash
 ldappy config validate
@@ -312,17 +315,17 @@ ldappy config validate
 
 ### LDAP schema management
 
-* [ ] Support loading custom schema files.
-* [ ] Support loading bootstrap LDIF files.
-* [ ] Ensure bootstrap LDIF is applied once.
-* [ ] Add schema verification command.
+- [ ] Support loading custom schema files.
+- [ ] Support loading bootstrap LDIF files.
+- [ ] Ensure bootstrap LDIF is applied once.
+- [ ] Add schema verification command.
 
 ### Password handling
 
-* [ ] Prefer strong OpenLDAP-supported hashes.
-* [ ] Avoid SHA1-based SSHA unless compatibility fallback is explicitly selected.
-* [ ] Do not log passwords.
-* [ ] Support password files:
+- [ ] Prefer strong OpenLDAP-supported hashes.
+- [ ] Avoid SHA1-based SSHA unless compatibility fallback is explicitly selected.
+- [ ] Do not log passwords.
+- [ ] Support password files:
 
 ```env
 LDAP_ADMIN_PASSWORD_FILE=/run/secrets/ldap_admin_password
@@ -330,19 +333,19 @@ LDAP_ADMIN_PASSWORD_FILE=/run/secrets/ldap_admin_password
 
 ### Documentation
 
-* [ ] Add quickstart.
-* [ ] Add production single-node guide.
-* [ ] Add TLS guide.
-* [ ] Add backup/restore guide.
-* [ ] Add API security guide.
-* [ ] Add migration guide from existing OpenLDAP.
+- [ ] Add quickstart.
+- [ ] Add production single-node guide.
+- [ ] Add TLS guide.
+- [ ] Add backup/restore guide.
+- [ ] Add API security guide.
+- [ ] Add migration guide from existing OpenLDAP.
 
 ### Acceptance criteria
 
-* [ ] Image can be safely used as a production single-node LDAP server.
-* [ ] Admin credentials can be supplied through secrets.
-* [ ] Backup and restore are documented and tested.
-* [ ] No destructive action happens without explicit opt-in.
+- [ ] Image can be safely used as a production single-node LDAP server.
+- [ ] Admin credentials can be supplied through secrets.
+- [ ] Backup and restore are documented and tested.
+- [ ] No destructive action happens without explicit opt-in.
 
 ---
 
@@ -352,7 +355,7 @@ LDAP_ADMIN_PASSWORD_FILE=/run/secrets/ldap_admin_password
 
 ### Replication config
 
-* [ ] Add replication config model:
+- [ ] Add replication config model:
 
 ```toml
 [replication]
@@ -367,24 +370,24 @@ search_base = "dc=example,dc=com"
 
 ### Provider support
 
-* [ ] Enable `syncprov` overlay.
-* [ ] Create replication bind user.
-* [ ] Add replication ACLs.
-* [ ] Generate provider LDIF.
-* [ ] Verify provider config.
+- [ ] Enable `syncprov` overlay.
+- [ ] Create replication bind user.
+- [ ] Add replication ACLs.
+- [ ] Generate provider LDIF.
+- [ ] Verify provider config.
 
 ### Consumer support
 
-* [ ] Configure `olcSyncRepl`.
-* [ ] Assign deterministic replication `rid`.
-* [ ] Configure provider URI.
-* [ ] Configure search base.
-* [ ] Configure bind DN/password.
-* [ ] Verify sync status.
+- [ ] Configure `olcSyncRepl`.
+- [ ] Assign deterministic replication `rid`.
+- [ ] Configure provider URI.
+- [ ] Configure search base.
+- [ ] Configure bind DN/password.
+- [ ] Verify sync status.
 
 ### CLI
 
-* [ ] Add:
+- [ ] Add:
 
 ```bash
 ldappy replication plan
@@ -395,18 +398,18 @@ ldappy replication status
 
 ### Tests
 
-* [ ] Start provider.
-* [ ] Start consumer.
-* [ ] Add user on provider.
-* [ ] Verify user appears on consumer.
-* [ ] Restart consumer.
-* [ ] Verify replication resumes.
+- [ ] Start provider.
+- [ ] Start consumer.
+- [ ] Add user on provider.
+- [ ] Verify user appears on consumer.
+- [ ] Restart consumer.
+- [ ] Verify replication resumes.
 
 ### Acceptance criteria
 
-* [ ] Users can deploy one provider and one or more consumers.
-* [ ] Consumers survive restart.
-* [ ] Replication is documented with Docker Compose examples.
+- [ ] Users can deploy one provider and one or more consumers.
+- [ ] Consumers survive restart.
+- [ ] Replication is documented with Docker Compose examples.
 
 ---
 
@@ -416,7 +419,7 @@ ldappy replication status
 
 ### Topology
 
-* [ ] Add mirror mode config:
+- [ ] Add mirror mode config:
 
 ```toml
 [replication]
@@ -429,41 +432,41 @@ hosts = [
 ]
 ```
 
-* [ ] Require explicit `server_id`.
-* [ ] Require stable advertised URI.
-* [ ] Refuse startup if server ID is missing.
-* [ ] Refuse startup if host list is invalid.
+- [ ] Require explicit `server_id`.
+- [ ] Require stable advertised URI.
+- [ ] Refuse startup if server ID is missing.
+- [ ] Refuse startup if host list is invalid.
 
 ### OpenLDAP config
 
-* [ ] Configure `olcServerID`.
-* [ ] Configure `olcSyncRepl` for peer nodes.
-* [ ] Configure `olcMirrorMode`.
-* [ ] Configure `syncprov`.
-* [ ] Configure replication ACLs.
-* [ ] Ensure unique `rid` values.
+- [ ] Configure `olcServerID`.
+- [ ] Configure `olcSyncRepl` for peer nodes.
+- [ ] Configure `olcMirrorMode`.
+- [ ] Configure `syncprov`.
+- [ ] Configure replication ACLs.
+- [ ] Ensure unique `rid` values.
 
 ### Safety
 
-* [ ] Document conflict behavior.
-* [ ] Document split-brain risk.
-* [ ] Recommend external load balancer.
-* [ ] Recommend sticky writes or single-writer mode unless user understands mirror mode.
+- [ ] Document conflict behavior.
+- [ ] Document split-brain risk.
+- [ ] Recommend external load balancer.
+- [ ] Recommend sticky writes or single-writer mode unless user understands mirror mode.
 
 ### Tests
 
-* [ ] Two-node mirror convergence test.
-* [ ] Restart node A.
-* [ ] Restart node B.
-* [ ] Write on node A, verify node B.
-* [ ] Write on node B, verify node A.
-* [ ] Network interruption test if feasible.
+- [ ] Two-node mirror convergence test.
+- [ ] Restart node A.
+- [ ] Restart node B.
+- [ ] Write on node A, verify node B.
+- [ ] Write on node B, verify node A.
+- [ ] Network interruption test if feasible.
 
 ### Acceptance criteria
 
-* [ ] Mirror mode works in controlled Docker Compose setup.
-* [ ] Limitations are clearly documented.
-* [ ] Feature is marked beta/advanced.
+- [ ] Mirror mode works in controlled Docker Compose setup.
+- [ ] Limitations are clearly documented.
+- [ ] Feature is marked beta/advanced.
 
 ---
 
@@ -473,45 +476,45 @@ hosts = [
 
 ### Docker Compose
 
-* [ ] Add single-node Compose example.
-* [ ] Add provider/consumer Compose example.
-* [ ] Add mirror-mode Compose example.
-* [ ] Add secrets example.
-* [ ] Add TLS cert mount example.
+- [ ] Add single-node Compose example.
+- [ ] Add provider/consumer Compose example.
+- [ ] Add mirror-mode Compose example.
+- [ ] Add secrets example.
+- [ ] Add TLS cert mount example.
 
 ### Kubernetes
 
-* [ ] Add StatefulSet example.
-* [ ] Add Headless Service example.
-* [ ] Add ConfigMap example.
-* [ ] Add Secret example.
-* [ ] Add PersistentVolumeClaim example.
-* [ ] Add readiness probe.
-* [ ] Add liveness probe.
-* [ ] Add startup probe.
+- [ ] Add StatefulSet example.
+- [ ] Add Headless Service example.
+- [ ] Add ConfigMap example.
+- [ ] Add Secret example.
+- [ ] Add PersistentVolumeClaim example.
+- [ ] Add readiness probe.
+- [ ] Add liveness probe.
+- [ ] Add startup probe.
 
 ### Helm
 
-* [ ] Optional: add Helm chart.
-* [ ] Support single-node mode.
-* [ ] Support provider/consumer mode.
-* [ ] Support mirror mode only if stable enough.
+- [ ] Optional: add Helm chart.
+- [ ] Support single-node mode.
+- [ ] Support provider/consumer mode.
+- [ ] Support mirror mode only if stable enough.
 
 ### Migration
 
-* [ ] Add import from existing LDIF.
-* [ ] Add export to LDIF.
-* [ ] Add migration guide from:
+- [ ] Add import from existing LDIF.
+- [ ] Add export to LDIF.
+- [ ] Add migration guide from:
 
-  * [ ] osixia/openldap
-  * [ ] bitnami/openldap
-  * [ ] bare-metal slapd
+  - [ ] osixia/openldap
+  - [ ] bitnami/openldap
+  - [ ] bare-metal slapd
 
 ### Acceptance criteria
 
-* [ ] Users can deploy single-node and replicated LDAP using provided examples.
-* [ ] Kubernetes users have a documented StatefulSet path.
-* [ ] Migration from existing LDAP is documented.
+- [ ] Users can deploy single-node and replicated LDAP using provided examples.
+- [ ] Kubernetes users have a documented StatefulSet path.
+- [ ] Migration from existing LDAP is documented.
 
 ---
 
@@ -521,23 +524,23 @@ hosts = [
 
 ### CI
 
-* [ ] Run Go tests.
-* [ ] Run shellcheck on scripts.
-* [ ] Run Docker build.
-* [ ] Run container smoke tests.
-* [ ] Run single-node persistence test.
-* [ ] Run replication test.
-* [ ] Run API auth test.
-* [ ] Run backup/restore test.
+- [ ] Run Go tests.
+- [ ] Run shellcheck on scripts.
+- [ ] Run Docker build.
+- [ ] Run container smoke tests.
+- [ ] Run single-node persistence test.
+- [ ] Run replication test.
+- [ ] Run API auth test.
+- [ ] Run backup/restore test.
 
 ### Security
 
-* [ ] Add vulnerability scanning.
-* [ ] Add SBOM generation.
-* [ ] Add image signing.
-* [ ] Add provenance attestation.
-* [ ] Drop unnecessary Linux capabilities where possible.
-* [ ] Document recommended runtime security options.
+- [ ] Add vulnerability scanning.
+- [ ] Add SBOM generation.
+- [ ] Add image signing.
+- [ ] Add provenance attestation.
+- [ ] Drop unnecessary Linux capabilities where possible.
+- [ ] Document recommended runtime security options.
 
 Example:
 
@@ -548,16 +551,16 @@ security_opt:
 
 ### Compatibility matrix
 
-* [ ] Docker
-* [ ] Podman
-* [ ] Docker Compose
-* [ ] Kubernetes
-* [ ] amd64
-* [ ] arm64
+- [ ] Docker
+- [ ] Podman
+- [ ] Docker Compose
+- [ ] Kubernetes
+- [ ] amd64
+- [ ] arm64
 
 ### Release artifacts
 
-* [ ] Publish image tags:
+- [ ] Publish image tags:
 
 ```text
 ldappy/openldap:v0.9.0
@@ -565,16 +568,16 @@ ldappy/openldap:v0.9
 ldappy/openldap:rc
 ```
 
-* [ ] Add changelog.
-* [ ] Add upgrade notes.
-* [ ] Add breaking-change policy.
+- [ ] Add changelog.
+- [ ] Add upgrade notes.
+- [ ] Add breaking-change policy.
 
 ### Acceptance criteria
 
-* [ ] CI validates all supported modes.
-* [ ] Image has SBOM.
-* [ ] Image is signed.
-* [ ] Release docs are complete.
+- [ ] CI validates all supported modes.
+- [ ] Image has SBOM.
+- [ ] Image is signed.
+- [ ] Release docs are complete.
 
 ---
 
@@ -584,39 +587,39 @@ ldappy/openldap:rc
 
 ### Supported features
 
-* [ ] Safe single-node OpenLDAP container.
-* [ ] CLI management.
-* [ ] Optional secured API.
-* [ ] Backup and restore.
-* [ ] TLS / LDAPS / StartTLS.
-* [ ] Provider/consumer replication.
-* [ ] Documented mirror-mode support, if stable.
-* [ ] Docker Compose examples.
-* [ ] Kubernetes examples.
-* [ ] Migration docs.
+- [ ] Safe single-node OpenLDAP container.
+- [ ] CLI management.
+- [ ] Optional secured API.
+- [ ] Backup and restore.
+- [ ] TLS / LDAPS / StartTLS.
+- [ ] Provider/consumer replication.
+- [ ] Documented mirror-mode support, if stable.
+- [ ] Docker Compose examples.
+- [ ] Kubernetes examples.
+- [ ] Migration docs.
 
 ### Stability guarantees
 
-* [ ] No destructive startup behavior.
-* [ ] Config schema is stable.
-* [ ] CLI command names are stable.
-* [ ] API versioning exists.
-* [ ] Upgrade path is documented.
-* [ ] Data paths are stable.
-* [ ] Image tags are stable.
+- [ ] No destructive startup behavior.
+- [ ] Config schema is stable.
+- [ ] CLI command names are stable.
+- [ ] API versioning exists.
+- [ ] Upgrade path is documented.
+- [ ] Data paths are stable.
+- [ ] Image tags are stable.
 
 ### Final release checklist
 
-* [ ] `v1.0.0` git tag.
-* [ ] Signed container image.
-* [ ] SBOM attached.
-* [ ] Changelog published.
-* [ ] Docs published.
-* [ ] Migration guide published.
-* [ ] Security policy published.
-* [ ] Backup/restore procedure verified.
-* [ ] Replication procedure verified.
-* [ ] Upgrade from `v0.9.0` verified.
+- [ ] `v1.0.0` git tag.
+- [ ] Signed container image.
+- [ ] SBOM attached.
+- [ ] Changelog published.
+- [ ] Docs published.
+- [ ] Migration guide published.
+- [ ] Security policy published.
+- [ ] Backup/restore procedure verified.
+- [ ] Replication procedure verified.
+- [ ] Upgrade from `v0.9.0` verified.
 
 ---
 
