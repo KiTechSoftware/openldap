@@ -21,6 +21,8 @@ LDAP_KEY_FILE="${LDAP_KEY_FILE:-$LDAP_CERT_DIR/server.key}"
 LDAPPY_INIT_MARKER="${LDAPPY_INIT_MARKER:-$LDAP_DATA_DIR/.ldappy-initialized}"
 LDAPPY_FORCE_INIT="${LDAPPY_FORCE_INIT:-false}"
 LDAPPY_REPAIR_OWNERSHIP="${LDAPPY_REPAIR_OWNERSHIP:-false}"
+LDAPPY_DEFAULT_CONFIG_DIR="${LDAPPY_DEFAULT_CONFIG_DIR:-/usr/share/ldappy/defaults/slapd.d}"
+LDAPPY_DEFAULT_DATA_DIR="${LDAPPY_DEFAULT_DATA_DIR:-/usr/share/ldappy/defaults/ldap}"
 
 echo "[ldappy-entrypoint] 🚀 Starting OpenLDAP initialization..."
 
@@ -53,11 +55,36 @@ repair_ownership() {
   chown -R "$LDAP_USER:$LDAP_GROUP" "$LDAP_DATA_DIR" "$LDAP_CONFIG_DIR" "$LDAP_LOG_DIR" "$LDAPPY_DIR" "$LDAP_CERT_DIR" "$LDAP_RUN_DIR"
 }
 
+seed_if_empty() {
+  target="$1"
+  source="$2"
+  label="$3"
+
+  if [ -z "$(find "$target" -mindepth 1 -print -quit 2>/dev/null)" ] && [ -d "$source" ]; then
+    echo "[ldappy-entrypoint] Seeding empty $label from packaged defaults..."
+    cp -a "$source"/. "$target"/
+    chown -R "$LDAP_USER:$LDAP_GROUP" "$target"
+  fi
+}
+
 stop_temp_slapd() {
   if [ -n "${TEMP_SLAPD_PID:-}" ] && kill -0 "$TEMP_SLAPD_PID" >/dev/null 2>&1; then
     echo "[ldappy-entrypoint] Stopping temporary slapd (pid=$TEMP_SLAPD_PID)..."
     kill -TERM "$TEMP_SLAPD_PID" >/dev/null 2>&1 || true
     wait "$TEMP_SLAPD_PID" >/dev/null 2>&1 || true
+  fi
+}
+
+stop_pidfile_slapd() {
+  pid_file="$LDAP_RUN_DIR/slapd.pid"
+  if [ -f "$pid_file" ]; then
+    slapd_pid="$(cat "$pid_file" 2>/dev/null || true)"
+    if [ -n "$slapd_pid" ] && kill -0 "$slapd_pid" >/dev/null 2>&1; then
+      echo "[ldappy-entrypoint] Stopping initialization slapd (pid=$slapd_pid)..."
+      kill -TERM "$slapd_pid" >/dev/null 2>&1 || true
+      wait "$slapd_pid" >/dev/null 2>&1 || true
+    fi
+    rm -f "$pid_file"
   fi
 }
 
@@ -80,6 +107,8 @@ fi
 echo "[ldappy-entrypoint] Startup mode: $startup_mode"
 
 if [ "$startup_mode" = "first boot" ] || [ "$startup_mode" = "forced reinit" ] || [ "$LDAPPY_REPAIR_OWNERSHIP" = "true" ]; then
+  seed_if_empty "$LDAP_CONFIG_DIR" "$LDAPPY_DEFAULT_CONFIG_DIR" "LDAP config"
+  seed_if_empty "$LDAP_DATA_DIR" "$LDAPPY_DEFAULT_DATA_DIR" "LDAP data"
   repair_ownership
 fi
 
@@ -139,6 +168,7 @@ if [ "$run_init" = "true" ]; then
   touch "$LDAPPY_INIT_MARKER"
   chown "$LDAP_USER:$LDAP_GROUP" "$LDAPPY_INIT_MARKER"
   repair_ownership
+  stop_pidfile_slapd
 else
   echo "[ldappy-entrypoint] Skipping LDAP initialization; existing state is preserved."
 fi

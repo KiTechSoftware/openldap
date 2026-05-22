@@ -43,6 +43,9 @@ RUN apt-get update && \
     slapd ldap-utils ca-certificates openssl procps supervisor tini gosu && \
     rm -rf /var/lib/apt/lists/* && \
     mkdir -p /var/log/supervisor /var/log/ldap /var/log/ldappy /etc/ldappy /etc/ssl/ldap && \
+    mkdir -p /usr/share/ldappy/defaults && \
+    cp -a /etc/ldap/slapd.d /usr/share/ldappy/defaults/slapd.d && \
+    cp -a /var/lib/ldap /usr/share/ldappy/defaults/ldap && \
     chown -R openldap:openldap /var/log/ldap /var/log/ldappy /etc/ldappy /etc/ssl/ldap
 
 # Expose ports

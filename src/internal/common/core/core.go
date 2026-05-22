@@ -137,7 +137,7 @@ func createDefaultAppConfig() (*config.Config, error) {
 	if err := config.Save(appPath, &defaultCfg); err != nil {
 		return &defaultCfg, fmt.Errorf("failed to save default app config: %w", err)
 	}
-	return &defaultCfg, nil
+	return config.Load(appPath)
 }
 
 // ensureWritableDir checks if a directory exists and is writable.
