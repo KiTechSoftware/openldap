@@ -1,0 +1,54 @@
+# Podman-compatible compose file
+# Notes:
+# - Use `podman compose up -d` (podman v4+) or `podman-compose up -d` for older setups.
+# - SELinux-enabled systems typically require the `:Z` or `:z` mount option on host bind mounts.
+#   If your system doesn't use SELinux, remove the `:Z` suffixes.
+
+services:
+  ldappy:
+    # Avoid `container_name` for better compatibility with Podman Compose
+    build:
+      context: .
+      dockerfile: Dockerfile
+    # Optional: set an image name if you want to tag the built image
+    # image: kitechsoftware/openldap:podman
+
+    environment:
+      TZ: UTC
+
+      LDAP_ORGANISATION: ${LDAP_ORGANISATION}
+      LDAP_DOMAIN: ${LDAP_DOMAIN}
+      LDAP_BASE_DN: ${LDAP_BASE_DN}
+
+      LDAP_ROOT_USER: ${LDAP_ROOT_USER}
+      LDAP_ROOT_PASSWORD: ${LDAP_ROOT_PASSWORD}
+
+      LDAP_USER: ${LDAP_USER}
+      LDAP_GROUP: ${LDAP_GROUP}
+      LDAP_LOG_LEVEL: ${LDAP_LOG_LEVEL}
+
+      LDAP_ENABLE_SSL: ${LDAP_ENABLE_SSL}
+      LDAP_DISABLE_NON_SSL: ${LDAP_DISABLE_NON_SSL}
+
+      LDAP_SSL_CRT_FILENAME: ${LDAP_SSL_CRT_FILENAME}
+      LDAP_SSL_KEY_FILENAME: ${LDAP_SSL_KEY_FILENAME}
+      LDAP_SSL_CA_CRT_FILENAME: ${LDAP_SSL_CA_CRT_FILENAME}
+      LDAP_SSL_VERIFY_CLIENT: ${LDAP_SSL_VERIFY_CLIENT}
+
+    volumes:
+      - ./ldappy/config:/etc/ldappy:Z
+      - ./ldappy/logs:/var/log/ldappy:Z
+      - ./ldappy/data:/var/lib/ldap:Z
+      - ./ldappy/ldif:/ldif:Z
+      - ./ldappy/supervisor:/etc/supervisor/conf.d/:Z
+
+    ports:
+      - "8080:5081"
+      - "389:389"
+
+    # Podman Compose generally supports `restart`, but if you run containers
+    # directly with `podman run` the equivalent is `--restart` / restart_policy.
+    restart: unless-stopped
+
+    # If you prefer to run this service in a pod with other related containers,
+    # manage pods via `podman pod` or let `podman compose` create the pod for you.
