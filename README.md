@@ -29,7 +29,7 @@ This design lets you run a single image that can act as:
 
 ## 🏗️ **Architecture Overview**
 
-```
+```sh
 +----------------------------------------+
 |             ldapctl stack              |
 |----------------------------------------|
