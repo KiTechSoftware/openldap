@@ -15,6 +15,7 @@ LDAP_URI="${LDAP_URI:-ldap://${LDAP_HOST}:${LDAP_PORT}}"
 LDAP_BASE_DN="${LDAP_BASE_DN:-dc=example,dc=com}"
 LDAP_ADMIN_DN="${LDAP_ADMIN_DN:-cn=admin,${LDAP_BASE_DN}}"
 LDAP_ADMIN_PASSWORD="${LDAP_ADMIN_PASSWORD:-}"
+LDAP_ADMIN_PASSWORD_FILE="${LDAP_ADMIN_PASSWORD_FILE:-}"
 HEALTHCHECK_MODE="${1:-basic}"
 TIMEOUT="${HEALTHCHECK_TIMEOUT:-5}"
 
@@ -44,6 +45,10 @@ success_log() {
     echo -e "${GREEN}[healthcheck]${NC} ✅ $*" >&2
   fi
 }
+
+if [ -z "$LDAP_ADMIN_PASSWORD" ] && [ -n "$LDAP_ADMIN_PASSWORD_FILE" ] && [ -r "$LDAP_ADMIN_PASSWORD_FILE" ]; then
+  LDAP_ADMIN_PASSWORD="$(tr -d '\r\n' < "$LDAP_ADMIN_PASSWORD_FILE")"
+fi
 
 # ---------------------------------------------------------------------------
 # Basic Healthcheck (Anonymous)
