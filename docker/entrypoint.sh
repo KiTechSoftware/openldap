@@ -18,6 +18,7 @@ LDAP_DEBUG_LEVEL="${LDAP_DEBUG_LEVEL:-0}"
 LDAP_CERT_DIR="${LDAP_CERT_DIR:-/etc/ssl/ldap}"
 LDAP_CERT_FILE="${LDAP_CERT_FILE:-$LDAP_CERT_DIR/server.crt}"
 LDAP_KEY_FILE="${LDAP_KEY_FILE:-$LDAP_CERT_DIR/server.key}"
+LDAP_CA_FILE="${LDAP_CA_FILE:-${LDAP_TLS_CA_FILE:-}}"
 LDAP_ENABLE_TLS="${LDAP_ENABLE_TLS:-true}"
 LDAPPY_INIT_MARKER="${LDAPPY_INIT_MARKER:-$LDAP_DATA_DIR/.ldappy-initialized}"
 LDAPPY_FORCE_INIT="${LDAPPY_FORCE_INIT:-false}"
@@ -127,6 +128,14 @@ if [ ! -f "$LDAP_CERT_FILE" ] || [ ! -f "$LDAP_KEY_FILE" ]; then
   chown "$LDAP_USER:$LDAP_GROUP" "$LDAP_CERT_FILE" "$LDAP_KEY_FILE"
 fi
 
+if [ -n "$LDAP_CA_FILE" ]; then
+  if [ ! -f "$LDAP_CA_FILE" ]; then
+    echo "[ldappy-entrypoint] ❌ LDAP_CA_FILE is set but does not exist: $LDAP_CA_FILE" >&2
+    exit 1
+  fi
+  chown "$LDAP_USER:$LDAP_GROUP" "$LDAP_CA_FILE" 2>/dev/null || true
+fi
+
 if [ "$run_init" = "true" ]; then
   # ---------------------------------------------------------------------------
   # Start slapd temporarily for ldappy init
@@ -169,11 +178,15 @@ if [ "$run_init" = "true" ]; then
   # ---------------------------------------------------------------------------
   echo "[ldappy-entrypoint] Configuring TLS in cn=config..."
   if [ -f /usr/local/bin/configure-tls.sh ]; then
+    tls_args=("$LDAP_CERT_FILE" "$LDAP_KEY_FILE")
+    if [ -n "$LDAP_CA_FILE" ]; then
+      tls_args+=("$LDAP_CA_FILE")
+    fi
     if LDAP_HOST="127.0.0.1" \
        LDAP_PORT="$LDAP_PORT" \
        LDAP_BASE_DN="$LDAP_BASE_DN" \
        LDAP_ADMIN_PASSWORD="" \
-       /usr/local/bin/configure-tls.sh "$LDAP_CERT_FILE" "$LDAP_KEY_FILE" 2>/dev/null; then
+       /usr/local/bin/configure-tls.sh "${tls_args[@]}" 2>/dev/null; then
       echo "[ldappy-entrypoint] ✅ TLS configured successfully"
     else
       echo "[ldappy-entrypoint] ⚠️ TLS configuration failed (non-fatal)"
@@ -225,6 +238,7 @@ export LDAP_DEBUG_LEVEL
 export LDAP_CERT_DIR
 export LDAP_CERT_FILE
 export LDAP_KEY_FILE
+export LDAP_CA_FILE
 export LDAP_ENABLE_TLS
 
 # ---------------------------------------------------------------------------

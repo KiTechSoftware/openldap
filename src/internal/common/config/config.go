@@ -64,6 +64,7 @@ type TLS struct {
 	Domain   string `toml:"domain" json:"domain"`
 	CertFile string `toml:"cert_file,omitempty" json:"cert_file,omitempty"`
 	KeyFile  string `toml:"key_file,omitempty" json:"key_file,omitempty"`
+	CAFile   string `toml:"ca_file,omitempty" json:"ca_file,omitempty"`
 }
 
 type Replication struct {
@@ -301,6 +302,12 @@ func (c *Config) envOverride() {
 	if v := get("LDAP_TLS_KEY_FILE"); v != "" {
 		c.TLS.KeyFile = v
 	}
+	if v := get("LDAP_CA_FILE"); v != "" {
+		c.TLS.CAFile = v
+	}
+	if v := get("LDAP_TLS_CA_FILE"); v != "" {
+		c.TLS.CAFile = v
+	}
 
 	if v := get("LDAPPY_API_ENABLED"); v != "" {
 		c.API.Enabled = parseBool(v)
@@ -497,6 +504,7 @@ func Default() Config {
 			Domain:   "example.com",
 			CertFile: "",
 			KeyFile:  "",
+			CAFile:   "",
 		},
 		API: API{
 			Enabled:          false,

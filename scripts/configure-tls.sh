@@ -50,10 +50,15 @@ if [ ! -f "$KEY_FILE" ]; then
   exit 1
 fi
 
+if [ -n "$CA_FILE" ] && [ ! -f "$CA_FILE" ]; then
+  echo_error "CA certificate file not found: $CA_FILE"
+  exit 1
+fi
+
 echo_info "Configuring TLS for slapd"
 echo_info "Certificate: $CERT_FILE"
 echo_info "Key: $KEY_FILE"
-if [ -n "$CA_FILE" ] && [ -f "$CA_FILE" ]; then
+if [ -n "$CA_FILE" ]; then
   echo_info "CA Certificate: $CA_FILE"
 fi
 
@@ -79,8 +84,8 @@ EOF
 )
 
 # Add CA certificate if provided
-if [ -n "$CA_FILE" ] && [ -f "$CA_FILE" ]; then
-  TLS_CONFIG_LDIF="$TLS_CONFIG_LDIF"$'\n'"replace: olcTLSCACertificateFile"$'\n'"olcTLSCACertificateFile: $CA_FILE"
+if [ -n "$CA_FILE" ]; then
+  TLS_CONFIG_LDIF="$(printf '%s\n-\nreplace: olcTLSCACertificateFile\nolcTLSCACertificateFile: %s' "$TLS_CONFIG_LDIF" "$CA_FILE")"
 fi
 
 # Substitute paths
@@ -101,7 +106,7 @@ echo_info "Applying TLS configuration to slapd..."
 
 if [ -z "$LDAP_ADMIN_PASSWORD" ]; then
   echo_info "Using local ldapi socket (no password required)"
-  if ldapmodify -H "ldapi:///" -f "$TMP_LDIF" >/dev/null 2>&1; then
+  if ldapmodify -Y EXTERNAL -H "ldapi:///" -f "$TMP_LDIF" >/dev/null 2>&1; then
     echo_success "TLS configuration applied via ldapi"
   else
     echo_error "Failed to apply TLS configuration"

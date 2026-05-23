@@ -120,7 +120,13 @@ func manualStart(ctx context.Context, report *LifecycleReport, daemon bool) {
 			report.Fail(msg, nil)
 			return
 		}
-		log.InfoCtx(ctx, "TLS enabled: cert=%s key=%s", env.CertFile, env.KeyFile)
+		if env.CAFile != "" && !fileExists(env.CAFile) {
+			msg := fmt.Sprintf("TLS CA file configured but not found (ca=%s)", env.CAFile)
+			log.ErrorCtx(ctx, "%s", msg)
+			report.Fail(msg, nil)
+			return
+		}
+		log.InfoCtx(ctx, "TLS enabled: cert=%s key=%s ca=%s", env.CertFile, env.KeyFile, env.CAFile)
 	}
 
 	// Build listener URLs dynamically
@@ -220,6 +226,7 @@ type ldapEnv struct {
 	CertDir    string
 	CertFile   string
 	KeyFile    string
+	CAFile     string
 	EnableTLS  bool
 }
 
@@ -238,6 +245,7 @@ func loadLdapEnv() ldapEnv {
 	}
 	env.CertFile = getEnv("LDAP_CERT_FILE", env.CertDir+"/server.crt")
 	env.KeyFile = getEnv("LDAP_KEY_FILE", env.CertDir+"/server.key")
+	env.CAFile = getEnv("LDAP_CA_FILE", getEnv("LDAP_TLS_CA_FILE", ""))
 	env.EnableTLS = isEnvTrue("LDAP_ENABLE_TLS")
 	return env
 }

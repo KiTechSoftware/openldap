@@ -12,6 +12,7 @@ import (
 	"github.com/kitechsoftware/ldappy/internal/cli/lifecycle"
 	"github.com/kitechsoftware/ldappy/internal/common/config"
 	"github.com/kitechsoftware/ldappy/internal/common/ui/diff"
+	"github.com/kitechsoftware/ldappy/internal/common/ui/log"
 
 	"github.com/spf13/cobra"
 )

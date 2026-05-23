@@ -114,7 +114,7 @@
 
 - [x] Configure generated certs into `cn=config` (via configure-tls.sh script).
 - [x] Support user-provided certs (via LDAP_CERT_FILE and LDAP_KEY_FILE env vars).
-- [ ] Support CA certificate (via configure-tls.sh 3rd argument).
+- [x] Support CA certificate (via configure-tls.sh 3rd argument).
 - [x] Support StartTLS (configuration in cn=config).
 - [x] Support LDAPS (enabled via LDAP_ENABLE_TLS=true, listeners configured in service.go).
 - [x] Add TLS verification command (via scripts/healthcheck.sh auth mode).

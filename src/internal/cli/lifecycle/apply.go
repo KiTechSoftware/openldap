@@ -79,6 +79,7 @@ func configureTLS(ctx context.Context, cfg *config.Config) *LifecycleReport {
 
 	certFile := cfg.TLS.CertFile
 	keyFile := cfg.TLS.KeyFile
+	caFile := cfg.TLS.CAFile
 	if certFile == "" {
 		certFile = "/etc/ssl/certs/ldap.crt"
 	}
@@ -120,12 +121,26 @@ func configureTLS(ctx context.Context, cfg *config.Config) *LifecycleReport {
 	}
 
 	ldif := fmt.Sprintf(`dn: cn=config
-add: olcTLSCertificateFile
+changetype: modify
+replace: olcTLSCertificateFile
 olcTLSCertificateFile: %s
 -
-add: olcTLSCertificateKeyFile
+replace: olcTLSCertificateKeyFile
 olcTLSCertificateKeyFile: %s
+-
+replace: olcTLSCipherSuite
+olcTLSCipherSuite: HIGH:!aNULL
+-
+replace: olcTLSProtocolMin
+olcTLSProtocolMin: 3.3
 `, certFile, keyFile)
+
+	if caFile != "" {
+		ldif += fmt.Sprintf(`-
+replace: olcTLSCACertificateFile
+olcTLSCACertificateFile: %s
+`, caFile)
+	}
 
 	log.Info("Applying TLS configuration via ldapmodify...")
 	if err := shell.EchoToContext(ctx, "ldapmodify", ldif, "-Y", "EXTERNAL", "-H", "ldapi:///"); err != nil {

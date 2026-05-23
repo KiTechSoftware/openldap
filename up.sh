@@ -13,6 +13,7 @@ STATE_DIR="${STATE_DIR:-./ldappy}"
 SECRETS_DIR="$STATE_DIR/secrets"
 LDAP_ADMIN_PASSWORD_FILE_HOST="$SECRETS_DIR/ldap_admin_password"
 LDAPPY_API_TOKEN_FILE_HOST="$SECRETS_DIR/ldappy_api_token"
+LDAP_CA_FILE_HOST="${LDAP_CA_FILE_HOST:-$STATE_DIR/certs/ca.crt}"
 API_ENABLED="${LDAPPY_API_ENABLED:-true}"
 API_PORT="${LDAPPY_API_PORT:-8080}"
 LDAP_PORT_HOST="${LDAP_PORT_HOST:-1389}"
@@ -55,6 +56,12 @@ if [ -f "$ENV_FILE" ]; then
   ENV_ARGS=(--env-file "$ENV_FILE")
 fi
 
+TLS_CA_ARGS=()
+if [ -f "$LDAP_CA_FILE_HOST" ]; then
+  TLS_CA_ARGS=(-e LDAP_CA_FILE="/etc/ssl/ldap/$(basename "$LDAP_CA_FILE_HOST")")
+  echo "Using CA certificate: $LDAP_CA_FILE_HOST"
+fi
+
 echo "Starting container $CONTAINER_NAME..."
 podman run --detach \
   --name "$CONTAINER_NAME" \
@@ -69,6 +76,7 @@ podman run --detach \
   -e LDAP_GROUP="${LDAP_GROUP:-openldap}" \
   -e LDAP_ENABLE_TLS="${LDAP_ENABLE_TLS:-true}" \
   -e LDAP_CERT_DIR="/etc/ssl/ldap" \
+  "${TLS_CA_ARGS[@]}" \
   -e LDAPPY_API_ENABLED="$API_ENABLED" \
   -e LDAPPY_API_HOST="${LDAPPY_API_HOST:-0.0.0.0}" \
   -e LDAPPY_API_PORT="8080" \
