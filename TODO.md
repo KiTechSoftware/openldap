@@ -151,7 +151,7 @@
 - [ ] Define stable command groups:
 
 ```text
-ldappy install # Initial setup (bootstrap openldap, create admin user), setups up a complete opneldeap server with default config, can be used to setup a fresh container or a bare-metal server
+ldappy install # Initial setup (bootstrap openldap, create admin user), setups up a complete openldap server with default config, can be used to setup a fresh container or a bare-metal server
 ldappy uninstall # Clean up all files and data, effectively uninstalling the server (destructive)
 ldappy init 
 ldappy configure
