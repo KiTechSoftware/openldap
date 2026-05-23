@@ -89,12 +89,12 @@ func configureTLS(ctx context.Context, cfg *config.Config) *LifecycleReport {
 
 	if cfg.TLS.Method == "letsencrypt" {
 		log.Info("Using Let's Encrypt for certificate provisioning")
-		if err := shell.RunContext(ctx, "apt", "install", "-y", "certbot"); err != nil {
+		if err := lifecycleRunContext(ctx, "apt", "install", "-y", "certbot"); err != nil {
 			report.ErrorMsg = fmt.Sprintf("failed to install certbot: %v", err)
 			report.SetDuration(start)
 			return report
 		}
-		if err := shell.RunContext(ctx, "certbot", "certonly", "--standalone", "-d", cfg.TLS.Domain); err != nil {
+		if err := lifecycleRunContext(ctx, "certbot", "certonly", "--standalone", "-d", cfg.TLS.Domain); err != nil {
 			report.ErrorMsg = fmt.Sprintf("certbot failed: %v", err)
 			report.SetDuration(start)
 			return report
@@ -107,7 +107,7 @@ func configureTLS(ctx context.Context, cfg *config.Config) *LifecycleReport {
 		if cfg.TLS.CertDays > 0 {
 			days = fmt.Sprintf("%d", cfg.TLS.CertDays)
 		}
-		err := shell.RunContext(ctx, "openssl", "req", "-x509", "-newkey", "rsa:4096",
+		err := lifecycleRunContext(ctx, "openssl", "req", "-x509", "-newkey", "rsa:4096",
 			"-days", days,
 			"-keyout", keyFile,
 			"-out", certFile,
@@ -143,13 +143,13 @@ olcTLSCACertificateFile: %s
 	}
 
 	log.Info("Applying TLS configuration via ldapmodify...")
-	if err := shell.EchoToContext(ctx, "ldapmodify", ldif, "-Y", "EXTERNAL", "-H", "ldapi:///"); err != nil {
+	if err := lifecycleEchoToContext(ctx, "ldapmodify", ldif, "-Y", "EXTERNAL", "-H", "ldapi:///"); err != nil {
 		report.ErrorMsg = fmt.Sprintf("failed to apply TLS config: %v", err)
 		report.SetDuration(start)
 		return report
 	}
 
-	_ = shell.RunContext(ctx, "systemctl", "restart", "slapd")
+	_ = lifecycleRunContext(ctx, "systemctl", "restart", "slapd")
 
 	report.Success = true
 	report.Message = "TLS configured and slapd restarted"
@@ -167,7 +167,7 @@ olcPasswordHash: %s
 `, scheme)
 
 	log.Info("Applying password hash scheme: %s", scheme)
-	if err := shell.EchoToContext(ctx, "ldapmodify", ldif, "-Y", "EXTERNAL", "-H", "ldapi:///"); err != nil {
+	if err := lifecycleEchoToContext(ctx, "ldapmodify", ldif, "-Y", "EXTERNAL", "-H", "ldapi:///"); err != nil {
 		report.ErrorMsg = fmt.Sprintf("failed to set password hash: %v", err)
 		report.SetDuration(start)
 		return report
@@ -184,7 +184,7 @@ func setupPAM(ctx context.Context, cfg *config.Config) *LifecycleReport {
 	report := &LifecycleReport{Action: "setup_pam"}
 
 	log.Info("Installing PAM/NSS integration packages...")
-	if err := shell.RunContext(ctx, "apt", "install", "-y", "libnss-ldapd", "libpam-ldapd", "nslcd"); err != nil {
+	if err := lifecycleRunContext(ctx, "apt", "install", "-y", "libnss-ldapd", "libpam-ldapd", "nslcd"); err != nil {
 		report.ErrorMsg = fmt.Sprintf("failed to install PAM packages: %v", err)
 		report.SetDuration(start)
 		return report
@@ -202,7 +202,7 @@ func setupPAM(ctx context.Context, cfg *config.Config) *LifecycleReport {
 	_ = shell.AppendIfMissing("/etc/pam.d/common-password", "password sufficient   pam_ldap.so")
 	_ = shell.AppendIfMissing("/etc/pam.d/common-session", "session sufficient    pam_ldap.so")
 
-	if err := shell.RunContext(ctx, "systemctl", "restart", "nslcd"); err != nil {
+	if err := lifecycleRunContext(ctx, "systemctl", "restart", "nslcd"); err != nil {
 		report.ErrorMsg = fmt.Sprintf("failed to restart nslcd: %v", err)
 		report.SetDuration(start)
 		return report

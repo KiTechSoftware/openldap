@@ -15,8 +15,10 @@ import (
 )
 
 var (
-	configDirOnce   sync.Once
+	configDirMu     sync.Mutex
 	cachedConfigDir string
+	cachedConfigKey string
+	osUserHomeDir   = os.UserHomeDir
 )
 
 // ---------- Types ----------
@@ -418,9 +420,9 @@ func (c *Config) Validate() error {
 		if c.TLS.Domain == "" {
 			return fmt.Errorf("missing tls.domain")
 		}
-		if c.TLS.Method != "openssl" && c.TLS.Method != "letsencrypt" {
-			return fmt.Errorf("invalid tls.method: %s", c.TLS.Method)
-		}
+	}
+	if c.TLS.Method != "" && c.TLS.Method != "openssl" && c.TLS.Method != "letsencrypt" {
+		return fmt.Errorf("invalid tls.method: %s", c.TLS.Method)
 	}
 	if c.API.Enabled && c.API.Token == "" {
 		return fmt.Errorf("api.enabled requires a readable api.token or api.token_file")
@@ -527,31 +529,41 @@ func ConfigPath() string {
 }
 
 // ConfigDir returns the base configuration directory for ldappy.
-// It prefers /etc/ldappy for system-wide installs if writable.
-// Directory creation is concurrency-safe.
+// Explicit environment settings win; otherwise user config paths are preferred
+// before falling back to /tmp for minimal environments.
 func ConfigDir() string {
-	configDirOnce.Do(func() {
+	key := strings.Join([]string{
+		os.Getenv("LDAPPY_DIR"),
+		os.Getenv("LDAP_DATA_DIR"),
+		os.Getenv("XDG_CONFIG_HOME"),
+		os.Getenv("HOME"),
+	}, "\x00")
+
+	configDirMu.Lock()
+	defer configDirMu.Unlock()
+
+	if cachedConfigDir == "" || cachedConfigKey != key {
 		cachedConfigDir = resolveConfigDir()
+		cachedConfigKey = key
 		log.Debug("Using configuration directory: %s", cachedConfigDir)
-	})
+	}
 	return cachedConfigDir
 }
 
 func resolveConfigDir() string {
 	// 1. Explicit override
+	if dir := os.Getenv("LDAPPY_DIR"); dir != "" {
+		if ensureDirWritableSafe(dir) == nil {
+			return dir
+		}
+	}
 	if dir := os.Getenv("LDAP_DATA_DIR"); dir != "" {
 		if ensureDirWritableSafe(dir) == nil {
 			return dir
 		}
 	}
 
-	// 2. System-wide preferred location
-	systemDir := "/etc/ldappy"
-	if ensureDirWritableSafe(systemDir) == nil {
-		return systemDir
-	}
-
-	// 3. User-specific config dirs
+	// 2. User-specific config dirs
 	if dir := os.Getenv("XDG_CONFIG_HOME"); dir != "" {
 		userDir := filepath.Join(dir, "ldappy")
 		if ensureDirWritableSafe(userDir) == nil {
@@ -559,14 +571,14 @@ func resolveConfigDir() string {
 		}
 	}
 
-	if home, err := os.UserHomeDir(); err == nil && home != "" {
+	if home, err := osUserHomeDir(); err == nil && home != "" {
 		userDir := filepath.Join(home, ".config", "ldappy")
 		if ensureDirWritableSafe(userDir) == nil {
 			return userDir
 		}
 	}
 
-	// 4. Last resort for minimal containers
+	// 3. Last resort for minimal containers
 	fallback := "/tmp/ldappy"
 	_ = ensureDirWritableSafe(fallback)
 	return fallback

@@ -9,7 +9,6 @@ import (
 
 	"github.com/kitechsoftware/ldappy/internal/common/config"
 	"github.com/kitechsoftware/ldappy/internal/common/security"
-	"github.com/kitechsoftware/ldappy/internal/common/shell"
 	"github.com/kitechsoftware/ldappy/internal/common/ui/log"
 	"github.com/kitechsoftware/ldappy/internal/common/ui/text"
 )
@@ -42,14 +41,14 @@ func Purge(ctx context.Context, jsonOutput bool) *LifecycleReport {
 	}
 
 	for _, cmdArgs := range steps {
-		if err := shell.RunContext(ctx, cmdArgs[0], cmdArgs[1:]...); err != nil {
+		if err := lifecycleRunContext(ctx, cmdArgs[0], cmdArgs[1:]...); err != nil {
 			failed = true
 			lastErr = err
 			log.WarnCtx(ctx, "Step failed (continuing): %v", err)
 		}
 	}
 
-	_ = shell.RunContext(ctx, "bash", "-c", `echo "PURGE" | debconf-communicate slapd || true`)
+	_ = lifecycleRunContext(ctx, "bash", "-c", `echo "PURGE" | debconf-communicate slapd || true`)
 
 	if failed {
 		report.SetDuration(start)
@@ -132,7 +131,7 @@ func Upgrade(ctx context.Context, jsonOutput bool) *LifecycleReport {
 		return report.Fail("upgrade failed", err)
 	}
 
-	_ = shell.RunContext(ctx, "systemctl", "restart", "slapd")
+	_ = lifecycleRunContext(ctx, "systemctl", "restart", "slapd")
 	report.SuccessMsg("Upgrade complete and slapd restarted")
 	report.SetDuration(start)
 	return report
@@ -189,7 +188,7 @@ slapd slapd/backend select MDB
 slapd slapd/no_configuration boolean false
 `, cfg.LDAP.AdminPassword, cfg.LDAP.Domain, cfg.LDAP.Organization)
 
-	_ = shell.EchoToContext(ctx, "bash", seed, "-c", "debconf-set-selections")
+	_ = lifecycleEchoToContext(ctx, "bash", seed, "-c", "debconf-set-selections")
 	if err := runStep(ctx, "dpkg-reconfigure slapd",
 		"bash", "-c", "DEBIAN_FRONTEND=noninteractive dpkg-reconfigure slapd"); err != nil {
 		return report.Fail("slapd reconfiguration failed", err)
@@ -203,7 +202,7 @@ replace: olcRootPW
 olcRootPW: %s
 `, hashedPassword)
 
-	if err := shell.EchoToContext(ctx, "bash", setRootLDIF, "-c",
+	if err := lifecycleEchoToContext(ctx, "bash", setRootLDIF, "-c",
 		"ldapmodify -Y EXTERNAL -H ldapi:/// >/dev/null 2>&1"); err != nil {
 		log.WarnCtx(ctx, "Failed to set olcRootPW in MDB DB: %v", err)
 	}
@@ -218,7 +217,7 @@ o: %s
 dc: %s
 `, cfg.LDAP.BaseDN, cfg.LDAP.Organization, strings.Split(cfg.LDAP.Domain, ".")[0])
 
-	shell.EchoToContext(ctx, "bash", baseLDIF, "-c",
+	lifecycleEchoToContext(ctx, "bash", baseLDIF, "-c",
 		"ldapadd -Y EXTERNAL -H ldapi:/// >/dev/null 2>&1 || true")
 
 	// 6. Add admin entry under base DN
@@ -231,7 +230,7 @@ description: Directory Administrator
 userPassword: %s
 `, cfg.LDAP.AdminUser, cfg.LDAP.BaseDN, cfg.LDAP.AdminUser, hashedPassword)
 
-	shell.EchoToContext(ctx, "bash", adminLDIF, "-c",
+	lifecycleEchoToContext(ctx, "bash", adminLDIF, "-c",
 		"ldapadd -Y EXTERNAL -H ldapi:/// >/dev/null 2>&1 || true")
 
 	// restart slapd to apply changes
@@ -249,7 +248,7 @@ userPassword: %s
 		"ldapwhoami -x -D 'cn=%s,%s' -w '%s' >/dev/null 2>&1",
 		cfg.LDAP.AdminUser, cfg.LDAP.BaseDN, cfg.LDAP.AdminPassword,
 	)
-	if err := shell.RunContext(ctx, "bash", "-c", verifyCmd); err != nil {
+	if err := lifecycleRunContext(ctx, "bash", "-c", verifyCmd); err != nil {
 		return report.Fail("admin bind verification failed", fmt.Errorf("ldapwhoami failed with provided credentials"))
 	}
 
@@ -316,7 +315,7 @@ func runStep(ctx context.Context, step string, cmd string, args ...string) error
 	default:
 	}
 	log.DebugCtx(ctx, "Running step: %s", step)
-	return shell.RunContext(ctx, cmd, args...)
+	return lifecycleRunContext(ctx, cmd, args...)
 }
 
 func dirExists(path string) bool {
@@ -334,7 +333,7 @@ changetype: modify
 add: olcModuleLoad
 olcModuleLoad: pw-sha2.la
 `
-	_ = shell.EchoToContext(ctx, "bash", loadLDIF, "-c",
+	_ = lifecycleEchoToContext(ctx, "bash", loadLDIF, "-c",
 		"ldapmodify -Q -Y EXTERNAL -H ldapi:/// >/dev/null 2>&1 || true")
 
 	// Decide on the hashing scheme
@@ -351,7 +350,7 @@ replace: olcPasswordHash
 olcPasswordHash: %s
 `, scheme)
 
-	if err := shell.EchoToContext(ctx, "bash", setLDIF, "-c",
+	if err := lifecycleEchoToContext(ctx, "bash", setLDIF, "-c",
 		"ldapmodify -Q -Y EXTERNAL -H ldapi:///"); err != nil {
 		return fmt.Errorf("failed to set olcPasswordHash=%s: %w", scheme, err)
 	}

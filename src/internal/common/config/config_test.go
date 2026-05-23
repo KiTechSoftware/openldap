@@ -10,8 +10,6 @@ import (
 	"github.com/stretchr/testify/assert"
 )
 
-var osUserHomeDir = os.UserHomeDir
-
 func TestDefaultsAndEnvOverride(t *testing.T) {
 	os.Setenv("LDAP_DOMAIN", "acme.org")
 	defer os.Unsetenv("LDAP_DOMAIN")

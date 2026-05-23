@@ -217,7 +217,7 @@ func logOut(level, message, colored string) {
 	if jsonOutput {
 		entry := map[string]any{
 			"time":  time.Now().Format(time.RFC3339),
-			"level": level,
+			"level": jsonLevel(level),
 			"msg":   sanitize(message),
 		}
 		_ = json.NewEncoder(os.Stdout).Encode(entry)
@@ -234,7 +234,7 @@ func logOutCtx(ctx context.Context, level, message, colored string) {
 	if jsonOutput {
 		entry := map[string]any{
 			"time":  time.Now().Format(time.RFC3339),
-			"level": level,
+			"level": jsonLevel(level),
 			"msg":   sanitize(message),
 		}
 		if reqID != "" {
@@ -282,7 +282,7 @@ func writeLogWithReq(level, message, reqID string) {
 	if jsonOutput {
 		entry := map[string]any{
 			"time":  ts,
-			"level": level,
+			"level": jsonLevel(level),
 			"msg":   sanitize(message),
 		}
 		if reqID != "" {
@@ -298,6 +298,10 @@ func writeLogWithReq(level, message, reqID string) {
 	} else {
 		_, _ = f.WriteString(fmt.Sprintf("%s | %-7s | %s\n", ts, level, sanitize(message)))
 	}
+}
+
+func jsonLevel(level string) string {
+	return strings.Trim(level, "[]")
 }
 
 func rotateIfNeeded() error {

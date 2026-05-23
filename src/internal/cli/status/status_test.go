@@ -16,8 +16,6 @@ import (
 
 // mockCommand allows overriding exec.CommandContext during test.
 var (
-	origLookPath  = exec.LookPath
-	origCommand   = exec.CommandContext
 	fakeCmdOutput = map[string]string{}
 )
 
@@ -27,10 +25,8 @@ func fakeLookPath(name string) (string, error) {
 }
 
 func fakeCommandContext(ctx context.Context, name string, args ...string) *exec.Cmd {
-	cs := []string{"-test.run=TestHelperProcess", "--", name}
-	cs = append(cs, args...)
-	cmd := exec.CommandContext(ctx, os.Args[0], cs...)
-	cmd.Env = []string{"GO_WANT_HELPER_PROCESS=1"}
+	cmd := exec.CommandContext(ctx, "sh", "-c", "printf '%s' \"$FAKE_CMD_OUTPUT\"")
+	cmd.Env = append(os.Environ(), "FAKE_CMD_OUTPUT="+fakeCmdOutput[name])
 	return cmd
 }
 
@@ -55,11 +51,18 @@ func TestHelperProcess(t *testing.T) {
 
 func TestCollectProducesValidJSON(t *testing.T) {
 	// Patch exec
-	origLookPath = fakeLookPath
-	origCommand = fakeCommandContext
+	origLookPath := statusLookPath
+	origCommand := statusCommandContext
+	origCertPath := statusTLSCertPath
+	certPath := filepath.Join(t.TempDir(), "ldap.crt")
+	require.NoError(t, os.WriteFile(certPath, []byte("fake cert"), 0o644))
+	statusLookPath = fakeLookPath
+	statusCommandContext = fakeCommandContext
+	statusTLSCertPath = certPath
 	defer func() {
-		origLookPath = origLookPath
-		origCommand = origCommand
+		statusLookPath = origLookPath
+		statusCommandContext = origCommand
+		statusTLSCertPath = origCertPath
 	}()
 
 	fakeCmdOutput = map[string]string{

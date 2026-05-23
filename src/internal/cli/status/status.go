@@ -51,6 +51,10 @@ var (
 	Version   = "dev"
 	Commit    = "none"
 	BuildDate = "unknown"
+
+	statusLookPath       = exec.LookPath
+	statusCommandContext = exec.CommandContext
+	statusTLSCertPath    = "/etc/ssl/certs/ldap.crt"
 )
 
 // ---------- Public API ----------
@@ -86,11 +90,11 @@ func Collect(ctx context.Context) (StatusReport, error) {
 // ---------- Individual Checkers ----------
 
 func checkService(ctx context.Context, r *StatusReport) error {
-	if _, err := exec.LookPath("systemctl"); err == nil {
-		cmd := exec.CommandContext(ctx, "systemctl", "is-active", "--quiet", "slapd")
+	if _, err := statusLookPath("systemctl"); err == nil {
+		cmd := statusCommandContext(ctx, "systemctl", "is-active", "--quiet", "slapd")
 		if err := cmd.Run(); err == nil {
 			r.Service.Active = true
-			out, _ := exec.CommandContext(ctx, "systemctl", "show", "-p", "ActiveEnterTimestamp", "slapd").CombinedOutput()
+			out, _ := statusCommandContext(ctx, "systemctl", "show", "-p", "ActiveEnterTimestamp", "slapd").CombinedOutput()
 			r.Service.Since = strings.TrimSpace(strings.TrimPrefix(string(out), "ActiveEnterTimestamp="))
 			return nil
 		}
@@ -103,7 +107,7 @@ func checkService(ctx context.Context, r *StatusReport) error {
 	}
 
 	// fallback: use process lookup
-	if err := exec.CommandContext(ctx, "pgrep", "slapd").Run(); err == nil {
+	if err := statusCommandContext(ctx, "pgrep", "slapd").Run(); err == nil {
 		r.Service.Active = true
 		r.Service.Since = "(running - unmanaged)"
 	}
@@ -112,8 +116,8 @@ func checkService(ctx context.Context, r *StatusReport) error {
 }
 
 func checkPorts(ctx context.Context, r *StatusReport) error {
-	if _, err := exec.LookPath("ss"); err == nil {
-		out, err := exec.CommandContext(ctx, "ss", "-tlnp").CombinedOutput()
+	if _, err := statusLookPath("ss"); err == nil {
+		out, err := statusCommandContext(ctx, "ss", "-tlnp").CombinedOutput()
 		if err == nil {
 			r.Ports.LDAP = regexp.MustCompile(`:389\b`).Match(out)
 			r.Ports.LDAPS = regexp.MustCompile(`:636\b`).Match(out)
@@ -138,7 +142,7 @@ func tcpOpen(ctx context.Context, addr string) bool {
 }
 
 func getBaseDN(ctx context.Context) string {
-	out, err := exec.CommandContext(ctx, "ldapsearch", "-x", "-s", "base", "-b", "", "namingContexts").Output()
+	out, err := statusCommandContext(ctx, "ldapsearch", "-x", "-s", "base", "-b", "", "namingContexts").Output()
 	if err != nil {
 		return ""
 	}
@@ -159,13 +163,13 @@ func getBaseDN(ctx context.Context) string {
 
 func getTLSInfo(ctx context.Context) TLSInfo {
 	info := TLSInfo{}
-	certPath := "/etc/ssl/certs/ldap.crt"
+	certPath := statusTLSCertPath
 	if _, err := os.Stat(certPath); os.IsNotExist(err) {
 		return info
 	}
 	info.Exists = true
 
-	out, err := exec.CommandContext(ctx, "openssl", "x509", "-enddate", "-noout", "-in", certPath).Output()
+	out, err := statusCommandContext(ctx, "openssl", "x509", "-enddate", "-noout", "-in", certPath).Output()
 	if err != nil {
 		return info
 	}

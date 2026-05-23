@@ -79,7 +79,7 @@ func SetVerbose(v bool) {
 	mu.Lock()
 	defer mu.Unlock()
 	current.Verbose = v
-	_ = Save()
+	_ = saveLocked()
 }
 
 func IsVerbose() bool {
@@ -92,7 +92,7 @@ func SetJSONOutput(v bool) {
 	mu.Lock()
 	defer mu.Unlock()
 	current.JSONOutput = v
-	_ = Save()
+	_ = saveLocked()
 }
 
 func JSONOutputEnabled() bool {
@@ -105,7 +105,7 @@ func SetVersion(v string) {
 	mu.Lock()
 	defer mu.Unlock()
 	current.AppVersion = v
-	_ = Save()
+	_ = saveLocked()
 }
 
 func Version() string {
@@ -118,7 +118,7 @@ func SetConfigPath(p string) {
 	mu.Lock()
 	defer mu.Unlock()
 	current.ConfigPath = p
-	_ = Save()
+	_ = saveLocked()
 }
 
 func ConfigPath() string {
@@ -131,9 +131,12 @@ func ConfigPath() string {
 
 // Save writes the current state to disk atomically.
 func Save() error {
-	mu.RLock()
-	defer mu.RUnlock()
+	mu.Lock()
+	defer mu.Unlock()
+	return saveLocked()
+}
 
+func saveLocked() error {
 	current.LastUsed = time.Now()
 	data, err := toml.Marshal(current)
 	if err != nil {

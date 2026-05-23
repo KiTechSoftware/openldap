@@ -11,12 +11,14 @@ PROJECT_DIR="$(dirname "$SCRIPT_DIR")"
 # Configuration
 CONTAINER_NAME="${CONTAINER_NAME:-ldappy-test-persist}"
 IMAGE_NAME="${IMAGE_NAME:-ldappy:local}"
+CONTAINER_ENGINE="${CONTAINER_ENGINE:-docker}"
 TEST_DN="cn=persistence-test,dc=example,dc=com"
 TEST_ATTR="description"
 TEST_VALUE="persistence-test-$(date +%s)"
 LDAP_BASE_DN="dc=example,dc=com"
 LDAP_ADMIN_DN="cn=admin,${LDAP_BASE_DN}"
 LDAP_ADMIN_PASSWORD="${LDAP_ADMIN_PASSWORD:-admin123}"
+STATE_DIR="$(mktemp -d "${TMPDIR:-/tmp}/ldappy-persist.XXXXXX")"
 
 # Colors
 RED='\033[0;31m'
@@ -39,16 +41,21 @@ echo_error() {
 # Cleanup function
 cleanup() {
   echo_info "Cleaning up test container..."
-  docker rm -f "$CONTAINER_NAME" >/dev/null 2>&1 || true
+  "$CONTAINER_ENGINE" rm -f "$CONTAINER_NAME" >/dev/null 2>&1 || true
+  if [ "$CONTAINER_ENGINE" = "podman" ]; then
+    podman unshare rm -rf "$STATE_DIR" >/dev/null 2>&1 || rm -rf "$STATE_DIR" 2>/dev/null || true
+  else
+    rm -rf "$STATE_DIR" 2>/dev/null || true
+  fi
 }
 
 trap cleanup EXIT
 
 # Build image if needed
-if ! docker image inspect "$IMAGE_NAME" >/dev/null 2>&1; then
+if ! "$CONTAINER_ENGINE" image inspect "$IMAGE_NAME" >/dev/null 2>&1; then
   echo_info "Building Docker image: $IMAGE_NAME"
   cd "$PROJECT_DIR"
-  docker build -t "$IMAGE_NAME" .
+  "$CONTAINER_ENGINE" build -t "$IMAGE_NAME" -f docker/Dockerfile .
 fi
 
 # Clean up any existing container
@@ -58,23 +65,30 @@ cleanup
 # Phase 1: Start container and create test entry
 # ---------------------------------------------------------------------------
 echo_info "Phase 1: Starting container and adding test entry..."
-docker run -d \
+mkdir -p "$STATE_DIR/data" "$STATE_DIR/slapd.d" "$STATE_DIR/config" "$STATE_DIR/certs"
+
+"$CONTAINER_ENGINE" run -d \
   --name "$CONTAINER_NAME" \
-  -e LDAP_ADMIN_PASSWORD="$LDAP_ADMIN_PASSWORD" \
+  -e LDAP_ROOT_PASSWORD="$LDAP_ADMIN_PASSWORD" \
   -e LDAPPY_API_ENABLED=false \
-  -p 3389:389 \
+  -v "$STATE_DIR/data:/var/lib/ldap:Z" \
+  -v "$STATE_DIR/slapd.d:/etc/ldap/slapd.d:Z" \
+  -v "$STATE_DIR/config:/etc/ldappy:Z" \
+  -v "$STATE_DIR/certs:/etc/ssl/ldap:Z" \
   "$IMAGE_NAME" >/dev/null
 
-# Wait for LDAP to become ready
-echo_info "Waiting for LDAP to be ready..."
-for i in {1..30}; do
-  if docker exec "$CONTAINER_NAME" \
-    ldapsearch -x -H ldap://127.0.0.1:389 -s base -b "" namingContexts >/dev/null 2>&1; then
-    echo_success "LDAP is ready"
+# Wait for LDAP to become ready and accept the configured admin credentials.
+echo_info "Waiting for LDAP admin bind to be ready..."
+for i in {1..60}; do
+  if "$CONTAINER_ENGINE" exec "$CONTAINER_NAME" \
+    ldapwhoami -x -H ldap://127.0.0.1:389 \
+      -D "$LDAP_ADMIN_DN" \
+      -w "$LDAP_ADMIN_PASSWORD" >/dev/null 2>&1; then
+    echo_success "LDAP admin bind is ready"
     break
   fi
-  if [ $i -eq 30 ]; then
-    echo_error "LDAP failed to start after 30 seconds"
+  if [ $i -eq 60 ]; then
+    echo_error "LDAP admin bind failed after 60 seconds"
     exit 1
   fi
   sleep 1
@@ -82,7 +96,7 @@ done
 
 # Add test entry
 echo_info "Adding test entry: $TEST_DN"
-docker exec "$CONTAINER_NAME" ldapadd -x \
+"$CONTAINER_ENGINE" exec -i "$CONTAINER_NAME" ldapadd -x \
   -H ldap://127.0.0.1:389 \
   -D "$LDAP_ADMIN_DN" \
   -w "$LDAP_ADMIN_PASSWORD" \
@@ -95,7 +109,7 @@ EOF
 
 # Verify entry exists
 echo_info "Verifying entry was created..."
-if docker exec "$CONTAINER_NAME" ldapsearch -x \
+if "$CONTAINER_ENGINE" exec "$CONTAINER_NAME" ldapsearch -x \
   -H ldap://127.0.0.1:389 \
   -D "$LDAP_ADMIN_DN" \
   -w "$LDAP_ADMIN_PASSWORD" \
@@ -109,7 +123,7 @@ fi
 
 # Record the entry
 echo_info "Exporting initial state..."
-docker exec "$CONTAINER_NAME" ldapsearch -x \
+"$CONTAINER_ENGINE" exec "$CONTAINER_NAME" ldapsearch -x \
   -H ldap://127.0.0.1:389 \
   -D "$LDAP_ADMIN_DN" \
   -w "$LDAP_ADMIN_PASSWORD" \
@@ -119,18 +133,20 @@ docker exec "$CONTAINER_NAME" ldapsearch -x \
 # Phase 2: Restart container
 # ---------------------------------------------------------------------------
 echo_info "Phase 2: Restarting container..."
-docker restart "$CONTAINER_NAME" >/dev/null
+"$CONTAINER_ENGINE" restart "$CONTAINER_NAME" >/dev/null
 
 # Wait for LDAP to become ready after restart
-echo_info "Waiting for LDAP to be ready after restart..."
-for i in {1..30}; do
-  if docker exec "$CONTAINER_NAME" \
-    ldapsearch -x -H ldap://127.0.0.1:389 -s base -b "" namingContexts >/dev/null 2>&1; then
-    echo_success "LDAP is ready after restart"
+echo_info "Waiting for LDAP admin bind after restart..."
+for i in {1..60}; do
+  if "$CONTAINER_ENGINE" exec "$CONTAINER_NAME" \
+    ldapwhoami -x -H ldap://127.0.0.1:389 \
+      -D "$LDAP_ADMIN_DN" \
+      -w "$LDAP_ADMIN_PASSWORD" >/dev/null 2>&1; then
+    echo_success "LDAP admin bind is ready after restart"
     break
   fi
-  if [ $i -eq 30 ]; then
-    echo_error "LDAP failed to start after restart"
+  if [ $i -eq 60 ]; then
+    echo_error "LDAP admin bind failed after restart"
     exit 1
   fi
   sleep 1
@@ -141,7 +157,7 @@ done
 # ---------------------------------------------------------------------------
 echo_info "Phase 3: Verifying entry persisted after restart..."
 
-if docker exec "$CONTAINER_NAME" ldapsearch -x \
+if "$CONTAINER_ENGINE" exec "$CONTAINER_NAME" ldapsearch -x \
   -H ldap://127.0.0.1:389 \
   -D "$LDAP_ADMIN_DN" \
   -w "$LDAP_ADMIN_PASSWORD" \
@@ -155,7 +171,7 @@ fi
 
 # Export the state after restart
 echo_info "Exporting state after restart..."
-docker exec "$CONTAINER_NAME" ldapsearch -x \
+"$CONTAINER_ENGINE" exec "$CONTAINER_NAME" ldapsearch -x \
   -H ldap://127.0.0.1:389 \
   -D "$LDAP_ADMIN_DN" \
   -w "$LDAP_ADMIN_PASSWORD" \

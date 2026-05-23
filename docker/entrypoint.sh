@@ -14,6 +14,10 @@ LDAP_GROUP="${LDAP_GROUP:-openldap}"
 LDAP_PORT="${LDAP_PORT:-389}"
 LDAPS_PORT="${LDAPS_PORT:-636}"
 LDAP_DEBUG_LEVEL="${LDAP_DEBUG_LEVEL:-0}"
+LDAP_DOMAIN="${LDAP_DOMAIN:-example.com}"
+LDAP_ORGANIZATION="${LDAP_ORGANIZATION:-Example Org}"
+LDAP_BASE_DN="${LDAP_BASE_DN:-dc=example,dc=com}"
+LDAP_ROOT_USER="${LDAP_ROOT_USER:-admin}"
 
 LDAP_CERT_DIR="${LDAP_CERT_DIR:-/etc/ssl/ldap}"
 LDAP_CERT_FILE="${LDAP_CERT_FILE:-$LDAP_CERT_DIR/server.crt}"
@@ -25,6 +29,28 @@ LDAPPY_FORCE_INIT="${LDAPPY_FORCE_INIT:-false}"
 LDAPPY_REPAIR_OWNERSHIP="${LDAPPY_REPAIR_OWNERSHIP:-false}"
 LDAPPY_DEFAULT_CONFIG_DIR="${LDAPPY_DEFAULT_CONFIG_DIR:-/usr/share/ldappy/defaults/slapd.d}"
 LDAPPY_DEFAULT_DATA_DIR="${LDAPPY_DEFAULT_DATA_DIR:-/usr/share/ldappy/defaults/ldap}"
+
+export LDAP_DATA_DIR
+export LDAP_CONFIG_DIR
+export LDAP_LOG_DIR
+export LDAPPY_DIR
+export LDAP_RUN_DIR
+export LDAP_USER
+export LDAP_GROUP
+export LDAP_PORT
+export LDAPS_PORT
+export LDAP_DEBUG_LEVEL
+export LDAP_DOMAIN
+export LDAP_ORGANIZATION
+export LDAP_BASE_DN
+export LDAP_ROOT_USER
+export LDAP_ROOT_PASSWORD="${LDAP_ROOT_PASSWORD:-}"
+export LDAP_ADMIN_PASSWORD_FILE="${LDAP_ADMIN_PASSWORD_FILE:-}"
+export LDAP_CERT_DIR
+export LDAP_CERT_FILE
+export LDAP_KEY_FILE
+export LDAP_CA_FILE
+export LDAP_ENABLE_TLS
 
 echo "[ldappy-entrypoint] 🚀 Starting OpenLDAP initialization..."
 
@@ -112,6 +138,9 @@ if [ "$startup_mode" = "first boot" ] || [ "$startup_mode" = "forced reinit" ] |
   seed_if_empty "$LDAP_CONFIG_DIR" "$LDAPPY_DEFAULT_CONFIG_DIR" "LDAP config"
   seed_if_empty "$LDAP_DATA_DIR" "$LDAPPY_DEFAULT_DATA_DIR" "LDAP data"
   repair_ownership
+elif [ "$startup_mode" = "config-only repair" ]; then
+  seed_if_empty "$LDAP_CONFIG_DIR" "$LDAPPY_DEFAULT_CONFIG_DIR" "LDAP config"
+  chown "$LDAP_USER:$LDAP_GROUP" "$LDAP_CONFIG_DIR"
 fi
 
 # ---------------------------------------------------------------------------

@@ -6,8 +6,6 @@ import (
 	"os"
 	"time"
 
-	"github.com/kitechsoftware/ldappy/internal/cli/verify"
-	"github.com/kitechsoftware/ldappy/internal/common/shell"
 	"github.com/kitechsoftware/ldappy/internal/common/ui/log"
 )
 
@@ -57,9 +55,14 @@ func daemonStart(ctx context.Context, report *LifecycleReport) {
 
 func daemonRestart(ctx context.Context, report *LifecycleReport) {
 	containerStop(ctx, report)
+	stopFailed := !report.Success
 	time.Sleep(1 * time.Second)
 	containerStart(ctx, report)
-	report.SuccessMsg("slapd restarted successfully (container mode)")
+	if report.Success {
+		report.SuccessMsg("slapd restarted successfully (container mode)")
+	} else if !stopFailed {
+		report.Fail("failed to restart slapd", nil)
+	}
 }
 
 // ---------- Container Mode ----------
@@ -80,7 +83,7 @@ func handleContainerMode(ctx context.Context, action string, report *LifecycleRe
 }
 
 func containerStatus(ctx context.Context, report *LifecycleReport) {
-	if err := verify.LdapIsActive(ctx); err != nil {
+	if err := lifecycleLdapIsActive(ctx); err != nil {
 		report.Fail("slapd not running", err)
 	} else {
 		report.SuccessMsg("slapd is active")
@@ -92,19 +95,19 @@ func containerStart(ctx context.Context, report *LifecycleReport) {
 }
 
 func manualStart(ctx context.Context, report *LifecycleReport, daemon bool) {
-	if verify.LdapIsActive(ctx) == nil {
+	if lifecycleLdapIsActive(ctx) == nil {
 		log.InfoCtx(ctx, "slapd already running")
 		report.SuccessMsg("slapd already running")
 		return
 	}
 	env := loadLdapEnv()
 
-	if err := shell.RunContext(ctx, "mkdir", "-p", "/run/slapd"); err != nil {
+	if err := lifecycleRunContext(ctx, "mkdir", "-p", "/run/slapd"); err != nil {
 		report.Fail("failed to create /run/slapd directory", err)
 		return
 	}
 
-	if err := shell.RunContext(ctx, "chown", fmt.Sprintf("%s:%s", env.User, env.Group), "/run/slapd"); err != nil {
+	if err := lifecycleRunContext(ctx, "chown", fmt.Sprintf("%s:%s", env.User, env.Group), "/run/slapd"); err != nil {
 		report.Fail("failed to change ownership of /run/slapd", err)
 		return
 	}
@@ -153,7 +156,7 @@ func manualStart(ctx context.Context, report *LifecycleReport, daemon bool) {
 		args = append(args, "-d", "stats")
 	}
 
-	if err := shell.RunContext(ctx, "/usr/sbin/slapd", args...); err != nil {
+	if err := lifecycleRunContext(ctx, "/usr/sbin/slapd", args...); err != nil {
 		report.Fail("failed to start slapd manually", err)
 	} else {
 		report.SuccessMsg("slapd started successfully (container mode)")
@@ -164,7 +167,7 @@ func containerStop(ctx context.Context, report *LifecycleReport) {
 	log.InfoCtx(ctx, "Stopping slapd manually (container mode)...")
 	pidFile := "/run/slapd/slapd.pid"
 	if fileExists(pidFile) {
-		if err := shell.RunContext(ctx, "bash", "-c", "kill -TERM $(cat "+pidFile+")"); err == nil {
+		if err := lifecycleRunContext(ctx, "bash", "-c", "kill -TERM $(cat "+pidFile+")"); err == nil {
 			report.SuccessMsg("slapd stopped successfully (pidfile)")
 			return
 		}
@@ -174,15 +177,20 @@ func containerStop(ctx context.Context, report *LifecycleReport) {
 
 func containerRestart(ctx context.Context, report *LifecycleReport) {
 	containerStop(ctx, report)
+	stopFailed := !report.Success
 	time.Sleep(1 * time.Second)
 	containerStart(ctx, report)
-	report.SuccessMsg("slapd restarted successfully (container mode)")
+	if report.Success {
+		report.SuccessMsg("slapd restarted successfully (container mode)")
+	} else if !stopFailed {
+		report.Fail("failed to restart slapd", nil)
+	}
 }
 
 // ---------- System Mode ----------
 
 func handleSystemMode(ctx context.Context, action string, report *LifecycleReport) {
-	systemctlAvailable := shell.CommandExists("systemctl") && fileExists("/run/systemd/system")
+	systemctlAvailable := lifecycleCommandExists("systemctl") && fileExists("/run/systemd/system")
 
 	if !systemctlAvailable {
 		log.WarnCtx(ctx, "Systemd not available; falling back to manual container mode")
@@ -192,7 +200,7 @@ func handleSystemMode(ctx context.Context, action string, report *LifecycleRepor
 
 	switch action {
 	case "status":
-		if err := verify.LdapIsActive(ctx); err != nil {
+		if err := lifecycleLdapIsActive(ctx); err != nil {
 			report.Fail("slapd not running", err)
 		} else {
 			report.SuccessMsg("slapd is active")
@@ -204,7 +212,7 @@ func handleSystemMode(ctx context.Context, action string, report *LifecycleRepor
 
 func runSystemctl(ctx context.Context, action string, report *LifecycleReport) {
 	log.DebugCtx(ctx, "Using systemctl for service action")
-	if err := shell.RunContext(ctx, "systemctl", action, "slapd"); err != nil {
+	if err := lifecycleRunContext(ctx, "systemctl", action, "slapd"); err != nil {
 		report.Fail(fmt.Sprintf("Failed to run systemctl %s slapd", action), err)
 	} else {
 		report.SuccessMsg(fmt.Sprintf("slapd %sed successfully (systemd)", action))

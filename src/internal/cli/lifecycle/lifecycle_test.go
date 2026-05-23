@@ -13,17 +13,11 @@ import (
 
 // ---- Test scaffolding ----
 
-// mock shell.RunContext
-var originalRunContext = shellRun
-var shellRun = func(ctx context.Context, cmd string, args ...string) error { return nil }
-
-// mock verify.LdapIsActive
-var originalVerifyLdapIsActive = verifyLdapIsActive
-var verifyLdapIsActive = func() error { return nil }
-
 func setupMocks() {
-	shellRun = func(ctx context.Context, cmd string, args ...string) error { return nil }
-	verifyLdapIsActive = func() error { return nil }
+	lifecycleRunContext = func(ctx context.Context, cmd string, args ...string) error { return nil }
+	lifecycleEchoToContext = func(ctx context.Context, cmd string, input string, args ...string) error { return nil }
+	lifecycleCommandExists = func(name string) bool { return true }
+	lifecycleLdapIsActive = func(ctx context.Context) error { return nil }
 	// ensureConfig = func(path string) (*config.Config, error) {
 	// 	c := config.Default()
 	// 	c.LDAP.Domain = "example.org"
@@ -32,8 +26,7 @@ func setupMocks() {
 }
 
 func teardownMocks() {
-	shellRun = originalRunContext
-	verifyLdapIsActive = originalVerifyLdapIsActive
+	resetLifecycleDeps()
 	// ensureConfig = originalEnsureConfig
 }
 
@@ -66,7 +59,7 @@ func TestServiceStatusFail(t *testing.T) {
 	setupMocks()
 	defer teardownMocks()
 
-	verifyLdapIsActive = func() error { return errors.New("not running") }
+	lifecycleLdapIsActive = func(ctx context.Context) error { return errors.New("not running") }
 
 	ctx := context.Background()
 	report := Service(ctx, "status", false, false, false)
@@ -88,9 +81,10 @@ func TestServiceActionFail(t *testing.T) {
 	setupMocks()
 	defer teardownMocks()
 
-	shellRun = func(ctx context.Context, cmd string, args ...string) error {
+	lifecycleRunContext = func(ctx context.Context, cmd string, args ...string) error {
 		return errors.New("systemctl failed")
 	}
+	lifecycleLdapIsActive = func(ctx context.Context) error { return errors.New("not running") }
 	ctx := context.Background()
 	report := Service(ctx, "restart", false, false, false)
 	assert.False(t, report.Success)
