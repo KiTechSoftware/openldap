@@ -36,6 +36,10 @@ type API struct {
 	Enabled          bool   `toml:"enabled" json:"enabled"`
 	Host             string `toml:"host" json:"host"`
 	Port             int    `toml:"port" json:"port"`
+	TLSCertFile      string `toml:"tls_cert_file,omitempty" json:"tls_cert_file,omitempty"`
+	TLSKeyFile       string `toml:"tls_key_file,omitempty" json:"tls_key_file,omitempty"`
+	ClientCAFile     string `toml:"client_ca_file,omitempty" json:"client_ca_file,omitempty"`
+	RequireMTLS      bool   `toml:"require_mtls" json:"require_mtls"`
 	Token            string `toml:"token,omitempty" json:"-"`
 	TokenFile        string `toml:"token_file,omitempty" json:"token_file,omitempty"`
 	ReadToken        string `toml:"read_token,omitempty" json:"-"`
@@ -328,6 +332,18 @@ func (c *Config) envOverride() {
 			c.API.Port = port
 		}
 	}
+	if v := get("LDAPPY_API_TLS_CERT_FILE"); v != "" {
+		c.API.TLSCertFile = v
+	}
+	if v := get("LDAPPY_API_TLS_KEY_FILE"); v != "" {
+		c.API.TLSKeyFile = v
+	}
+	if v := get("LDAPPY_API_CLIENT_CA_FILE"); v != "" {
+		c.API.ClientCAFile = v
+	}
+	if v := get("LDAPPY_API_REQUIRE_MTLS"); v != "" {
+		c.API.RequireMTLS = parseBool(v)
+	}
 	if v := get("LDAPPY_API_TOKEN"); v != "" {
 		c.API.Token = v
 	}
@@ -471,6 +487,17 @@ func (c *Config) Validate() error {
 	}
 	if c.API.Enabled && c.API.Token == "" && c.API.ReadToken == "" && c.API.WriteToken == "" && c.API.AdminToken == "" {
 		return fmt.Errorf("api.enabled requires at least one readable API bearer token")
+	}
+	if c.API.RequireMTLS {
+		if c.API.TLSCertFile == "" || c.API.TLSKeyFile == "" {
+			return fmt.Errorf("api.require_mtls requires api.tls_cert_file and api.tls_key_file")
+		}
+		if c.API.ClientCAFile == "" {
+			return fmt.Errorf("api.require_mtls requires api.client_ca_file")
+		}
+	}
+	if (c.API.TLSCertFile == "") != (c.API.TLSKeyFile == "") {
+		return fmt.Errorf("api.tls_cert_file and api.tls_key_file must be configured together")
 	}
 	if c.API.RequestTimeoutMS < 0 {
 		return fmt.Errorf("api.request_timeout_ms cannot be negative")

@@ -1,10 +1,14 @@
 package app
 
 import (
+	"bytes"
 	"context"
 	"crypto/subtle"
+	"crypto/tls"
+	"crypto/x509"
 	"encoding/json"
 	"fmt"
+	"io"
 	"log"
 	"net/http"
 	"os"
@@ -49,6 +53,8 @@ func NewApp(ctx context.Context, cfg *config.Config) *App {
 		Addr:              cfg.API.Address(),
 		Handler:           app.Mux,
 		ReadHeaderTimeout: time.Duration(cfg.API.RequestTimeoutMS) * time.Millisecond,
+		ReadTimeout:       time.Duration(cfg.API.RequestTimeoutMS) * time.Millisecond,
+		WriteTimeout:      time.Duration(cfg.API.RequestTimeoutMS) * time.Millisecond,
 	}
 
 	return app
@@ -97,13 +103,20 @@ func (a *App) AddRouteWithPolicy(path, method string, role RouteRole, handler Ap
 		if a.Cfg.API.MaxBodyBytes > 0 {
 			r.Body = http.MaxBytesReader(w, r.Body, a.Cfg.API.MaxBodyBytes)
 		}
-		if _, err := a.Authorize(r, role); err != nil {
-			http.Error(w, err.Error(), http.StatusUnauthorized)
-			a.Audit(r, requestID, role, path, "", "unauthorized", start)
+		targetDN, err := captureAuditTarget(r)
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusBadRequest)
+			a.Audit(r, requestID, role, path, "", "invalid_body", start)
 			return
 		}
-		handler(a, w, r)
-		a.Audit(r, requestID, role, path, "", "ok", start)
+		if _, err := a.Authorize(r, role); err != nil {
+			http.Error(w, err.Error(), http.StatusUnauthorized)
+			a.Audit(r, requestID, role, path, targetDN, "unauthorized", start)
+			return
+		}
+		recorder := &auditResponseWriter{ResponseWriter: w, statusCode: http.StatusOK}
+		handler(a, recorder, r)
+		a.Audit(r, requestID, role, path, targetDN, auditResult(recorder.statusCode), start)
 	})
 }
 
@@ -181,13 +194,45 @@ func (a *App) Start() error {
 
 	go func() {
 		log.Printf("LDAP API running on %s", a.Server.Addr)
-		if err := a.Server.ListenAndServe(); err != nil && err != http.ErrServerClosed {
+		err := a.listenAndServe()
+		if err != nil && err != http.ErrServerClosed {
 			log.Fatalf("Server error: %v", err)
 		}
 	}()
 
 	<-a.Ctx.Done()
 	return a.Shutdown()
+}
+
+func (a *App) listenAndServe() error {
+	if a.Cfg.API.TLSCertFile == "" && a.Cfg.API.TLSKeyFile == "" {
+		return a.Server.ListenAndServe()
+	}
+	tlsConfig, err := a.serverTLSConfig()
+	if err != nil {
+		return err
+	}
+	a.Server.TLSConfig = tlsConfig
+	return a.Server.ListenAndServeTLS(a.Cfg.API.TLSCertFile, a.Cfg.API.TLSKeyFile)
+}
+
+func (a *App) serverTLSConfig() (*tls.Config, error) {
+	cfg := &tls.Config{MinVersion: tls.VersionTLS12}
+	if !a.Cfg.API.RequireMTLS {
+		return cfg, nil
+	}
+
+	caPEM, err := os.ReadFile(a.Cfg.API.ClientCAFile)
+	if err != nil {
+		return nil, fmt.Errorf("failed to read API client CA file: %w", err)
+	}
+	pool := x509.NewCertPool()
+	if !pool.AppendCertsFromPEM(caPEM) {
+		return nil, fmt.Errorf("failed to parse API client CA file")
+	}
+	cfg.ClientCAs = pool
+	cfg.ClientAuth = tls.RequireAndVerifyClientCert
+	return cfg, nil
 }
 
 func (a *App) Shutdown() error {
@@ -218,4 +263,42 @@ func requestID(r *http.Request) string {
 		return id
 	}
 	return fmt.Sprintf("%d", time.Now().UnixNano())
+}
+
+func captureAuditTarget(r *http.Request) (string, error) {
+	if r.Method == http.MethodGet || r.Body == nil {
+		return "", nil
+	}
+	body, err := io.ReadAll(r.Body)
+	if err != nil {
+		return "", fmt.Errorf("invalid request body: %w", err)
+	}
+	r.Body = io.NopCloser(bytes.NewReader(body))
+	if len(bytes.TrimSpace(body)) == 0 {
+		return "", nil
+	}
+	var payload struct {
+		DN string `json:"dn"`
+	}
+	if err := json.Unmarshal(body, &payload); err != nil {
+		return "", nil
+	}
+	return payload.DN, nil
+}
+
+type auditResponseWriter struct {
+	http.ResponseWriter
+	statusCode int
+}
+
+func (w *auditResponseWriter) WriteHeader(statusCode int) {
+	w.statusCode = statusCode
+	w.ResponseWriter.WriteHeader(statusCode)
+}
+
+func auditResult(statusCode int) string {
+	if statusCode >= 200 && statusCode < 400 {
+		return "ok"
+	}
+	return fmt.Sprintf("error_%d", statusCode)
 }

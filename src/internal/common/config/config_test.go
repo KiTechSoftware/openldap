@@ -25,14 +25,18 @@ func TestSecretFileOverrides(t *testing.T) {
 	dir := t.TempDir()
 	adminSecret := filepath.Join(dir, "admin_password")
 	apiSecret := filepath.Join(dir, "api_token")
+	apiReadSecret := filepath.Join(dir, "api_read_token")
 	assert.NoError(t, os.WriteFile(adminSecret, []byte("admin-secret\n"), 0o600))
 	assert.NoError(t, os.WriteFile(apiSecret, []byte("api-secret\n"), 0o600))
+	assert.NoError(t, os.WriteFile(apiReadSecret, []byte("api-read-secret\n"), 0o600))
 
 	os.Setenv("LDAP_ADMIN_PASSWORD_FILE", adminSecret)
 	os.Setenv("LDAPPY_API_TOKEN_FILE", apiSecret)
+	os.Setenv("LDAPPY_API_READ_TOKEN_FILE", apiReadSecret)
 	os.Setenv("LDAPPY_API_ENABLED", "true")
 	defer os.Unsetenv("LDAP_ADMIN_PASSWORD_FILE")
 	defer os.Unsetenv("LDAPPY_API_TOKEN_FILE")
+	defer os.Unsetenv("LDAPPY_API_READ_TOKEN_FILE")
 	defer os.Unsetenv("LDAPPY_API_ENABLED")
 
 	cfg := Default()
@@ -40,6 +44,7 @@ func TestSecretFileOverrides(t *testing.T) {
 
 	assert.Equal(t, "admin-secret", cfg.LDAP.AdminPassword)
 	assert.Equal(t, "api-secret", cfg.API.Token)
+	assert.Equal(t, "api-read-secret", cfg.API.ReadToken)
 	assert.NoError(t, cfg.Validate())
 }
 
@@ -87,6 +92,21 @@ func TestValidateTLS(t *testing.T) {
 	cfg.TLS.Method = "invalid"
 	err := cfg.Validate()
 	assert.ErrorContains(t, err, "invalid tls.method")
+}
+
+func TestValidateAPIMTLS(t *testing.T) {
+	cfg := Default()
+	cfg.API.Enabled = true
+	cfg.API.AdminToken = "admin"
+	cfg.API.RequireMTLS = true
+	assert.ErrorContains(t, cfg.Validate(), "api.require_mtls requires api.tls_cert_file")
+
+	cfg.API.TLSCertFile = "/tmp/api.crt"
+	cfg.API.TLSKeyFile = "/tmp/api.key"
+	assert.ErrorContains(t, cfg.Validate(), "api.require_mtls requires api.client_ca_file")
+
+	cfg.API.ClientCAFile = "/tmp/ca.crt"
+	assert.NoError(t, cfg.Validate())
 }
 
 func TestConfigDirFallbacks(t *testing.T) {

@@ -2,18 +2,20 @@
 
 ## 📊 Implementation Status
 
-**Last Updated:** 2026-05-23
+**Last Updated:** 2026-05-24
 
 ### Phase 1 ✅ Completed
 
 - **v0.1.0-alpha**: Safe Single-Node Bootstrap — ✅ **100% Complete**
 - **v0.2.0-alpha**: Production-Safe Single Node — ✅ **100% Complete**
 - **v0.3.0-alpha**: CLI Stabilization — ✅ **Release Ready**
+- **v0.4.0-alpha**: API Hardening Preview — ✅ **Release Ready**
   - Runtime security: ✅ Done
   - Healthchecks: ✅ Done  
   - TLS config into cn=config: ✅ Done
   - Logging unification: ✅ Done
   - CLI stabilization: ✅ Done
+  - API hardening: ✅ Done
 
 ### Key Deliverables Created
 
@@ -21,14 +23,15 @@
 - ✅ [scripts/healthcheck.sh](scripts/healthcheck.sh) — Enhanced multi-mode healthcheck (basic, auth, combined)
 - ✅ [scripts/test-v0.3-cli.sh](scripts/test-v0.3-cli.sh) — Stable CLI surface and automation test
 - ✅ [scripts/test-v0.3-restore.sh](scripts/test-v0.3-restore.sh) — Live backup/restore acceptance test
+- ✅ [scripts/test-v0.4-api.sh](scripts/test-v0.4-api.sh) — API startup/auth safety test
 - ✅ Updated Dockerfile with new healthcheck script
-- ✅ Verified all v0.1, v0.2, and v0.3 runtime/CLI requirements are implemented
+- ✅ Verified all v0.1, v0.2, v0.3, and v0.4 runtime/CLI/API requirements are implemented
 
 ### Next Priority
 
-1. Complete v0.4 API hardening verification
-2. Add v0.4 API auth and request validation tests
-3. Begin v0.5 config/secrets hardening
+1. Begin v0.5 config/secrets hardening
+2. Add v0.5 production config examples
+3. Prepare v0.5 single-node production candidate tests
 
 ---
 
@@ -241,7 +244,7 @@ LDAPPY_API_ENABLED=true
 
 - [x] Add bearer token auth.
 - [x] Add constant-time token comparison.
-- [ ] Add optional mTLS support.
+- [x] Add optional mTLS support.
 - [x] Add API token loading from file:
 
 ```env
@@ -273,27 +276,27 @@ LDAPPY_API_TOKEN_FILE=/run/secrets/ldappy_api_token
 
 ### Audit logging
 
-- [ ] Audit every mutation:
+- [x] Audit every mutation:
 
-  - [ ] add
-  - [ ] modify
-  - [ ] delete
-  - [ ] password reset
-- [ ] Include:
+  - [x] add
+  - [x] modify
+  - [x] delete
+  - [x] password reset
+- [x] Include:
 
-  - [ ] timestamp
-  - [ ] request ID
-  - [ ] actor
-  - [ ] operation
-  - [ ] target DN
-  - [ ] result
+  - [x] timestamp
+  - [x] request ID
+  - [x] actor
+  - [x] operation
+  - [x] target DN
+  - [x] result
 
 ### Acceptance criteria
 
 - [x] API cannot start insecurely by accident.
 - [x] Mutating routes require authentication.
 - [x] DNs and filters are validated.
-- [ ] Mutations are auditable.
+- [x] Mutations are auditable.
 
 ---
 

@@ -22,7 +22,7 @@ LABEL org.opencontainers.image.title="openldap" \
       org.opencontainers.image.description="Unified API + CLI + slapd stack" \
       org.opencontainers.image.licenses="MIT" \
       org.opencontainers.image.source="https://github.com/kitechsoftware/openldap" \
-      org.opencontainers.image.version="0.3.0"
+      org.opencontainers.image.version="0.4.0"
 
 ENV DEBIAN_FRONTEND=noninteractive
 

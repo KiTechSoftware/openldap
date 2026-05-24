@@ -18,6 +18,7 @@ PROJECT_DIR="$(dirname "$SCRIPT_DIR")"
 CONTAINER_ENGINE="${CONTAINER_ENGINE:-docker}"
 IMAGE_NAME="${IMAGE_NAME:-ldappy:v0.2.0-rc}"
 EXPECTED_IMAGE_VERSION="${EXPECTED_IMAGE_VERSION:-0.2.0}"
+EXPECTED_IMAGE_SOURCE="${EXPECTED_IMAGE_SOURCE:-https://github.com/kitechsoftware/openldap}"
 CONTAINER_NAME="${CONTAINER_NAME:-ldappy-v02-test}"
 MOUNTED_CONTAINER_NAME="${MOUNTED_CONTAINER_NAME:-ldappy-v02-mounted-test}"
 LDAP_BASE_DN="${LDAP_BASE_DN:-dc=example,dc=com}"
@@ -113,8 +114,8 @@ assert_image_metadata() {
     *) fail "image version label is not $EXPECTED_IMAGE_VERSION"; return 1 ;;
   esac
   case "$labels" in
-    *'"org.opencontainers.image.source":"https://github.com/hlw1/openldap"'*|*'"org.opencontainers.image.source": "https://github.com/hlw1/openldap"'*) ;;
-    *) fail "image source label does not point to hlw1/openldap"; return 1 ;;
+    *'"org.opencontainers.image.source":"'"$EXPECTED_IMAGE_SOURCE"'"'*|*'"org.opencontainers.image.source": "'"$EXPECTED_IMAGE_SOURCE"'"'*) ;;
+    *) fail "image source label does not point to $EXPECTED_IMAGE_SOURCE"; return 1 ;;
   esac
 }
 

@@ -2,8 +2,10 @@ package app
 
 import (
 	"context"
+	"io"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"github.com/kitechsoftware/ldappy/internal/common/config"
@@ -75,4 +77,28 @@ func TestAddRouteWithPolicyRejectsWrongMethod(t *testing.T) {
 
 	a.Mux.ServeHTTP(res, req)
 	require.Equal(t, http.StatusMethodNotAllowed, res.Code)
+}
+
+func TestCaptureAuditTargetPreservesBody(t *testing.T) {
+	req := httptest.NewRequest(http.MethodPost, "/v1/add", strings.NewReader(`{"dn":"ou=People,dc=example,dc=com"}`))
+
+	target, err := captureAuditTarget(req)
+	require.NoError(t, err)
+	require.Equal(t, "ou=People,dc=example,dc=com", target)
+
+	body, err := io.ReadAll(req.Body)
+	require.NoError(t, err)
+	require.JSONEq(t, `{"dn":"ou=People,dc=example,dc=com"}`, string(body))
+}
+
+func TestServerTLSConfigRequiresValidClientCAForMTLS(t *testing.T) {
+	cfg := config.Default()
+	cfg.API.RequireMTLS = true
+	cfg.API.TLSCertFile = "/tmp/server.crt"
+	cfg.API.TLSKeyFile = "/tmp/server.key"
+	cfg.API.ClientCAFile = "/tmp/missing-ca.crt"
+	a := NewApp(context.Background(), &cfg)
+
+	_, err := a.serverTLSConfig()
+	require.Error(t, err)
 }

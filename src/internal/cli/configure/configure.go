@@ -188,7 +188,7 @@ func BackupMode(ctx context.Context, mode string, jsonOutput bool) *ConfigReport
 		return report
 	}
 
-	timestamp := time.Now().Format("20060102-150405")
+	timestamp := time.Now().Format("20060102-150405-000000000")
 	backupFile := filepath.Join(BackupDir, fmt.Sprintf("ldap-%s-backup-%s.ldif", mode, timestamp))
 
 	log.Info("📦 Creating LDAP backup at %s", backupFile)
