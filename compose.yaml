@@ -16,24 +16,27 @@ services:
     environment:
       TZ: UTC
 
-      LDAP_ORGANISATION: ${LDAP_ORGANISATION}
-      LDAP_DOMAIN: ${LDAP_DOMAIN}
-      LDAP_BASE_DN: ${LDAP_BASE_DN}
+      # LDAP Core Configuration
+      LDAP_ORGANIZATION: ${LDAP_ORGANIZATION:-Example Org}
+      LDAP_DOMAIN: ${LDAP_DOMAIN:-example.com}
+      LDAP_BASE_DN: ${LDAP_BASE_DN:-dc=example,dc=com}
 
-      LDAP_ROOT_USER: ${LDAP_ROOT_USER}
+      # LDAP Admin Credentials
+      LDAP_ROOT_USER: ${LDAP_ROOT_USER:-admin}
       LDAP_ROOT_PASSWORD: ${LDAP_ROOT_PASSWORD}
+      LDAP_ADMIN_PASSWORD_FILE: ${LDAP_ADMIN_PASSWORD_FILE}
 
-      LDAP_USER: ${LDAP_USER}
-      LDAP_GROUP: ${LDAP_GROUP}
-      LDAP_LOG_LEVEL: ${LDAP_LOG_LEVEL}
+      # Runtime User/Group
+      LDAP_USER: ${LDAP_USER:-openldap}
+      LDAP_GROUP: ${LDAP_GROUP:-openldap}
+      LDAP_DEBUG_LEVEL: ${LDAP_DEBUG_LEVEL:-0}
 
-      LDAP_ENABLE_SSL: ${LDAP_ENABLE_SSL}
-      LDAP_DISABLE_NON_SSL: ${LDAP_DISABLE_NON_SSL}
-
-      LDAP_SSL_CRT_FILENAME: ${LDAP_SSL_CRT_FILENAME}
-      LDAP_SSL_KEY_FILENAME: ${LDAP_SSL_KEY_FILENAME}
-      LDAP_SSL_CA_CRT_FILENAME: ${LDAP_SSL_CA_CRT_FILENAME}
-      LDAP_SSL_VERIFY_CLIENT: ${LDAP_SSL_VERIFY_CLIENT}
+      # TLS/LDAPS Configuration
+      LDAP_ENABLE_TLS: ${LDAP_ENABLE_TLS:-true}
+      LDAP_CERT_DIR: ${LDAP_CERT_DIR:-/etc/ssl/ldap}
+      LDAP_CERT_FILE: ${LDAP_CERT_FILE:-/etc/ssl/ldap/server.crt}
+      LDAP_KEY_FILE: ${LDAP_KEY_FILE:-/etc/ssl/ldap/server.key}
+      LDAP_CA_FILE: ${LDAP_CA_FILE}
 
     volumes:
       - ./ldappy/config:/etc/ldappy:Z

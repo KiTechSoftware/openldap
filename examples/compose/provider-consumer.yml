@@ -3,8 +3,11 @@ services:
     image: ghcr.io/kitechsoftware/openldap:latest
     hostname: ldap-0
     environment:
+      LDAP_ORGANIZATION: Example Org
       LDAP_DOMAIN: example.com
+      LDAP_BASE_DN: dc=example,dc=com
       LDAP_ADMIN_PASSWORD_FILE: /run/secrets/ldap_admin_password
+      LDAP_ENABLE_TLS: "true"
       LDAPPY_REPLICATION_ENABLED: "true"
       LDAPPY_REPLICATION_MODE: provider-consumer
       LDAPPY_REPLICATION_SERVER_ID: "1"
@@ -16,8 +19,11 @@ services:
     image: ghcr.io/kitechsoftware/openldap:latest
     hostname: ldap-1
     environment:
+      LDAP_ORGANIZATION: Example Org
       LDAP_DOMAIN: example.com
+      LDAP_BASE_DN: dc=example,dc=com
       LDAP_ADMIN_PASSWORD_FILE: /run/secrets/ldap_admin_password
+      LDAP_ENABLE_TLS: "true"
       LDAPPY_REPLICATION_ENABLED: "true"
       LDAPPY_REPLICATION_MODE: provider-consumer
       LDAPPY_REPLICATION_SERVER_ID: "2"

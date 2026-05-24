@@ -7,8 +7,11 @@ services:
     environment:
       LDAP_DOMAIN: example.com
       LDAP_ORGANIZATION: Example Org
+      LDAP_BASE_DN: dc=example,dc=com
       LDAP_ADMIN_PASSWORD_FILE: /run/secrets/ldap_admin_password
-      LDAPPY_API_ENABLED: "false"
+      LDAP_ENABLE_TLS: "true"
+      # LDAPPY_API_ENABLED: "true"  # Uncomment to enable REST API
+      # LDAPPY_API_TOKEN_FILE: /run/secrets/ldappy_api_token
     secrets:
       - ldap_admin_password
     volumes:
