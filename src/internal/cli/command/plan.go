@@ -5,6 +5,7 @@ import (
 	"fmt"
 
 	"github.com/kitechsoftware/ldappy/internal/common/config"
+	"github.com/kitechsoftware/ldappy/internal/common/core"
 	"github.com/kitechsoftware/ldappy/internal/common/ui/diff"
 	"github.com/kitechsoftware/ldappy/internal/common/ui/log"
 
@@ -34,7 +35,7 @@ Displays a human-readable diff or a JSON patch (when --json is enabled).`,
 			log.Section("Configuration Plan")
 
 			log.InfoCtx(ctx, "Loading desired configuration from %s", cfgPath)
-			desired, derr := config.Load(cfgPath)
+			desired, derr := core.Load(ctx, cfgPath)
 			if derr != nil {
 				log.ErrorCtx(ctx, "Failed to load desired configuration: %v", derr)
 				return fmt.Errorf("failed to load config: %w", derr)

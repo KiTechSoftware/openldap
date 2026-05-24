@@ -113,6 +113,16 @@ func TestPurgeSuccess(t *testing.T) {
 	assert.Contains(t, report.Message, "ready")
 }
 
+func TestUninstallSuccess(t *testing.T) {
+	setupMocks()
+	defer teardownMocks()
+
+	ctx := context.Background()
+	report := Uninstall(ctx, false)
+	assert.True(t, report.Success)
+	assert.Contains(t, report.Message, "preserved")
+}
+
 func TestInstallSuccess(t *testing.T) {
 	setupMocks()
 	defer teardownMocks()

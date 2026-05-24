@@ -2,30 +2,33 @@
 
 ## 📊 Implementation Status
 
-**Last Updated:** 2026-05-22
+**Last Updated:** 2026-05-23
 
 ### Phase 1 ✅ Completed
 
 - **v0.1.0-alpha**: Safe Single-Node Bootstrap — ✅ **100% Complete**
 - **v0.2.0-alpha**: Production-Safe Single Node — ✅ **100% Complete**
+- **v0.3.0-alpha**: CLI Stabilization — ✅ **Release Ready**
   - Runtime security: ✅ Done
   - Healthchecks: ✅ Done  
   - TLS config into cn=config: ✅ Done
   - Logging unification: ✅ Done
+  - CLI stabilization: ✅ Done
 
 ### Key Deliverables Created
 
 - ✅ [scripts/test-persistence.sh](scripts/test-persistence.sh) — Full container persistence test
 - ✅ [scripts/healthcheck.sh](scripts/healthcheck.sh) — Enhanced multi-mode healthcheck (basic, auth, combined)
+- ✅ [scripts/test-v0.3-cli.sh](scripts/test-v0.3-cli.sh) — Stable CLI surface and automation test
+- ✅ [scripts/test-v0.3-restore.sh](scripts/test-v0.3-restore.sh) — Live backup/restore acceptance test
 - ✅ Updated Dockerfile with new healthcheck script
-- ✅ Verified all v0.1 and v0.2 runtime requirements are implemented
+- ✅ Verified all v0.1, v0.2, and v0.3 runtime/CLI requirements are implemented
 
 ### Next Priority
 
-1. Start v0.3.0-alpha: CLI Stabilization (idempotency testing, state management)
-2. Verify v0.2 in containerized environment
-3. Add v0.3 CLI idempotency tests
-4. Complete v0.4 API hardening verification
+1. Complete v0.4 API hardening verification
+2. Add v0.4 API auth and request validation tests
+3. Begin v0.5 config/secrets hardening
 
 ---
 
@@ -148,11 +151,12 @@
 
 ### CLI command model
 
-- [ ] Define stable command groups:
+- [x] Define stable command groups:
 
 ```text
 ldappy install # Initial setup (bootstrap openldap, create admin user), setups up a complete openldap server with default config, can be used to setup a fresh container or a bare-metal server
-ldappy uninstall # Clean up all files and data, effectively uninstalling the server (destructive)
+ldappy uninstall # Remove OpenLDAP packages while preserving LDAP data and configuration
+ldappy purge # Advanced destructive removal of OpenLDAP packages, configuration, LDAP data, and backups
 ldappy init 
 ldappy configure
 ldappy verify
@@ -163,57 +167,57 @@ ldappy replication
 ldappy doctor
 ```
 
-- [ ] Add `--dry-run` support where applicable.
-- [ ] Add `--json` output for automation.
-- [ ] Add `--config` support consistently across all commands.
-- [ ] Add `--yes` / `--no-interactive` for CI usage.
+- [x] Add `--dry-run` support where applicable.
+- [x] Add `--json` output for automation.
+- [x] Add `--config` support consistently across all commands.
+- [x] Add `--yes` / `--no-interactive` for CI usage.
 
 ### State management
 
-- [ ] Separate desired config from observed state.
-- [ ] Add state inspection command:
+- [x] Separate desired config from observed state.
+- [x] Add state inspection command:
 
 ```bash
 ldappy status --json
 ```
 
-- [ ] Add diff command:
+- [x] Add diff command:
 
 ```bash
 ldappy configure plan
 ```
 
-- [ ] Make config apply idempotent.
+- [x] Make config apply idempotent.
 
 ### Backup and restore
 
-- [ ] Add config backup:
+- [x] Add config backup:
 
 ```bash
 ldappy backup config
 ```
 
-- [ ] Add data backup:
+- [x] Add data backup:
 
 ```bash
 ldappy backup data
 ```
 
-- [ ] Add full backup:
+- [x] Add full backup:
 
 ```bash
 ldappy backup full
 ```
 
-- [ ] Add restore command.
-- [ ] Add restore safety checks.
+- [x] Add restore command.
+- [x] Add restore safety checks.
 
 ### Acceptance criteria
 
-- [ ] CLI can initialize, verify, backup, and restore a single-node instance.
-- [ ] CLI commands are idempotent.
-- [ ] CLI supports machine-readable output.
-- [ ] CLI can be used in CI scripts.
+- [x] CLI can initialize, verify, backup, and restore a single-node instance.
+- [x] CLI commands are idempotent.
+- [x] CLI supports machine-readable output.
+- [x] CLI can be used in CI scripts.
 
 ---
 

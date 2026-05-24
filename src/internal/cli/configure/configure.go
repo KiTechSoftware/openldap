@@ -196,9 +196,9 @@ func BackupMode(ctx context.Context, mode string, jsonOutput bool) *ConfigReport
 	args := []string{"-l", backupFile}
 	switch mode {
 	case "config":
-		args = []string{"-n", "0", "-l", backupFile}
+		args = []string{"-F", "/etc/ldap/slapd.d", "-n", "0", "-l", backupFile}
 	case "data", "full":
-		args = []string{"-l", backupFile}
+		args = []string{"-F", "/etc/ldap/slapd.d", "-n", "1", "-l", backupFile}
 	default:
 		report.ErrorMsg = fmt.Sprintf("unsupported backup mode: %s", mode)
 		PrintReport(report, jsonOutput)
@@ -243,28 +243,114 @@ func Rollback(ctx context.Context, backupFile string, jsonOutput bool) *ConfigRe
 	}
 
 	log.Warn("⚠ Rolling back LDAP data from backup: %s", backupFile)
-	log.Info("Stopping slapd service...")
+	log.Info("Stopping slapd service for restore...")
 
-	if err := shell.RunWithTimeout(15*time.Second, "systemctl", "stop", "slapd"); err != nil {
+	startSlapd, err := stopSlapdForRestore(ctx)
+	if err != nil {
 		report.ErrorMsg = fmt.Sprintf("failed to stop slapd: %v", err)
 		PrintReport(report, jsonOutput)
 		return report
 	}
 
-	if err := shell.RunContext(ctx, "slapadd", "-l", backupFile); err != nil {
+	preRestoreDir, err := prepareRestoreDataDir(ctx)
+	if err != nil {
+		startSlapd()
+		report.ErrorMsg = fmt.Sprintf("failed to prepare LDAP data directory: %v", err)
+		PrintReport(report, jsonOutput)
+		return report
+	}
+
+	if err := shell.RunContext(ctx, "slapadd", "-F", "/etc/ldap/slapd.d", "-n", "1", "-l", backupFile); err != nil {
+		restorePreviousDataDir(preRestoreDir)
+		startSlapd()
 		report.ErrorMsg = fmt.Sprintf("rollback failed: %v", err)
 		PrintReport(report, jsonOutput)
 		return report
 	}
 
+	_ = os.WriteFile(filepath.Join(LdapDataDir, ".ldappy-initialized"), []byte(time.Now().Format(time.RFC3339)+"\n"), 0o644)
 	_ = shell.RunContext(ctx, "chown", "-R", "openldap:openldap", LdapDataDir)
-	_ = shell.RunWithTimeout(10*time.Second, "systemctl", "start", "slapd")
+	startSlapd()
 
 	report.Success = true
 	report.Message = "Rollback completed and slapd restarted"
 	report.Duration = time.Since(start).String()
 	PrintReport(report, jsonOutput)
 	return report
+}
+
+func stopSlapdForRestore(ctx context.Context) (func(), error) {
+	if shell.CommandExists("supervisorctl") && configExists("/etc/supervisor/conf.d/supervisord.conf") {
+		args := []string{"-c", "/etc/supervisor/conf.d/supervisord.conf"}
+		if _, err := shell.CommandContext(ctx, "supervisorctl", append(args, "stop", "slapd")...); err == nil {
+			return func() {
+				_, _ = shell.CommandContext(context.Background(), "supervisorctl", append(args, "start", "slapd")...)
+			}, nil
+		} else {
+			log.Warn("supervisorctl stop slapd failed, trying system service fallback: %v", err)
+		}
+	}
+
+	if shell.CommandExists("systemctl") {
+		if err := shell.RunWithTimeout(15*time.Second, "systemctl", "stop", "slapd"); err == nil {
+			return func() {
+				_ = shell.RunWithTimeout(10*time.Second, "systemctl", "start", "slapd")
+			}, nil
+		} else {
+			log.Warn("systemctl stop slapd failed: %v", err)
+		}
+	}
+
+	return nil, fmt.Errorf("no supported service manager available for slapd restore")
+}
+
+func prepareRestoreDataDir(ctx context.Context) (string, error) {
+	preRestoreDir := filepath.Join(BackupDir, fmt.Sprintf("ldap-data-pre-restore-%s", time.Now().Format("20060102-150405")))
+
+	if err := os.MkdirAll(preRestoreDir, 0o750); err != nil {
+		return "", err
+	}
+	if err := os.MkdirAll(LdapDataDir, 0o750); err != nil {
+		return "", err
+	}
+
+	entries, err := os.ReadDir(LdapDataDir)
+	if err != nil {
+		return "", err
+	}
+	if len(entries) > 0 {
+		if err := shell.RunContext(ctx, "cp", "-a", filepath.Join(LdapDataDir, "."), preRestoreDir); err != nil {
+			return "", err
+		}
+	}
+
+	for _, entry := range entries {
+		if err := os.RemoveAll(filepath.Join(LdapDataDir, entry.Name())); err != nil {
+			restorePreviousDataDir(preRestoreDir)
+			return "", err
+		}
+	}
+
+	return preRestoreDir, nil
+}
+
+func restorePreviousDataDir(preRestoreDir string) {
+	if preRestoreDir == "" {
+		return
+	}
+	entries, err := os.ReadDir(LdapDataDir)
+	if err == nil {
+		for _, entry := range entries {
+			_ = os.RemoveAll(filepath.Join(LdapDataDir, entry.Name()))
+		}
+	}
+	_ = os.MkdirAll(LdapDataDir, 0o750)
+	_ = shell.RunContext(context.Background(), "cp", "-a", filepath.Join(preRestoreDir, "."), LdapDataDir)
+}
+
+func configExists(path string) bool {
+	_, err := os.Stat(path)
+	return err == nil
 }
 
 // func Init(cfg *config.Config, jsonOutput bool) *LifecycleReport {

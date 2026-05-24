@@ -23,7 +23,39 @@ type LifecycleReport struct {
 	Duration string `json:"duration,omitempty"`
 }
 
-// ---------- Purge / Install / Upgrade ----------
+// ---------- Uninstall / Purge / Install / Upgrade ----------
+
+func Uninstall(ctx context.Context, jsonOutput bool) *LifecycleReport {
+	start := time.Now()
+	report := startReport("uninstall")
+	log.WarnCtx(ctx, "Uninstalling OpenLDAP packages while preserving data and configuration...")
+
+	failed := false
+	var lastErr error
+
+	steps := [][]string{
+		{"systemctl", "stop", "slapd"},
+		{"bash", "-c", "DEBIAN_FRONTEND=noninteractive apt remove -y slapd ldap-utils"},
+		{"bash", "-c", "apt autoremove -y"},
+	}
+
+	for _, cmdArgs := range steps {
+		if err := lifecycleRunContext(ctx, cmdArgs[0], cmdArgs[1:]...); err != nil {
+			failed = true
+			lastErr = err
+			log.WarnCtx(ctx, "Step failed (continuing): %v", err)
+		}
+	}
+
+	if failed {
+		report.SetDuration(start)
+		return report.Fail("some uninstall steps failed; software may still be installed", lastErr)
+	}
+
+	report.SuccessMsg("OpenLDAP packages removed; LDAP data and configuration preserved")
+	report.SetDuration(start)
+	return report
+}
 
 func Purge(ctx context.Context, jsonOutput bool) *LifecycleReport {
 	start := time.Now()

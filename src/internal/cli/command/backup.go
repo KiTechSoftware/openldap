@@ -28,11 +28,25 @@ func backupModeCmd(ctx context.Context, mode, short string) *cobra.Command {
 		Short: short,
 		RunE: func(c *cobra.Command, args []string) error {
 			jsonOutput, _ := c.Root().PersistentFlags().GetBool("json")
+			dryRun, _ := c.Root().PersistentFlags().GetBool("dry-run")
 			log.SetJSONOutput(jsonOutput)
 			select {
 			case <-ctx.Done():
 				return ctx.Err()
 			default:
+			}
+
+			if dryRun {
+				if jsonOutput {
+					log.JSON(map[string]any{
+						"action":  "backup_" + mode,
+						"dry_run": true,
+						"mode":    mode,
+					})
+				} else {
+					log.InfoCtx(ctx, "Backup dry run: would create %s backup", mode)
+				}
+				return nil
 			}
 
 			report := configure.BackupMode(ctx, mode, jsonOutput)
@@ -43,4 +57,3 @@ func backupModeCmd(ctx context.Context, mode, short string) *cobra.Command {
 		},
 	}
 }
-

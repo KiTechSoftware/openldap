@@ -17,6 +17,7 @@ PROJECT_DIR="$(dirname "$SCRIPT_DIR")"
 
 CONTAINER_ENGINE="${CONTAINER_ENGINE:-docker}"
 IMAGE_NAME="${IMAGE_NAME:-ldappy:v0.2.0-rc}"
+EXPECTED_IMAGE_VERSION="${EXPECTED_IMAGE_VERSION:-0.2.0}"
 CONTAINER_NAME="${CONTAINER_NAME:-ldappy-v02-test}"
 MOUNTED_CONTAINER_NAME="${MOUNTED_CONTAINER_NAME:-ldappy-v02-mounted-test}"
 LDAP_BASE_DN="${LDAP_BASE_DN:-dc=example,dc=com}"
@@ -108,8 +109,8 @@ run_container() {
 assert_image_metadata() {
   labels="$("$CONTAINER_ENGINE" image inspect "$IMAGE_NAME" --format '{{ json .Config.Labels }}')"
   case "$labels" in
-    *'"org.opencontainers.image.version":"0.2.0"'*|*'"org.opencontainers.image.version": "0.2.0"'*) ;;
-    *) fail "image version label is not 0.2.0"; return 1 ;;
+    *'"org.opencontainers.image.version":"'"$EXPECTED_IMAGE_VERSION"'"'*|*'"org.opencontainers.image.version": "'"$EXPECTED_IMAGE_VERSION"'"'*) ;;
+    *) fail "image version label is not $EXPECTED_IMAGE_VERSION"; return 1 ;;
   esac
   case "$labels" in
     *'"org.opencontainers.image.source":"https://github.com/hlw1/openldap"'*|*'"org.opencontainers.image.source": "https://github.com/hlw1/openldap"'*) ;;

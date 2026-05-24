@@ -14,11 +14,11 @@ import (
 )
 
 var (
-	jsonOutput bool
-	verbose    bool
-	cfgPath    string
-	dryRun     bool
-	yes        bool
+	jsonOutput    bool
+	verbose       bool
+	cfgPath       string
+	dryRun        bool
+	yes           bool
 	noInteractive bool
 )
 
@@ -59,8 +59,9 @@ func run(ctx context.Context) error {
 	root.PersistentFlags().BoolVar(&noInteractive, "no-interactive", false, "Disable interactive prompts")
 	// Pass context into all subcommands
 	root.AddCommand(
-		command.PurgeCmd(ctx),
 		command.InstallCmd(ctx),
+		command.UninstallCmd(ctx),
+		command.PurgeCmd(ctx),
 		command.InitCmd(ctx),
 		command.ConfigCmd(ctx),
 		command.VerifyCmd(ctx),
