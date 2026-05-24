@@ -227,22 +227,22 @@ ldappy backup full
 
 ### API defaults
 
-- [ ] API disabled by default.
-- [ ] API binds to `127.0.0.1` by default.
-- [ ] API requires explicit enablement:
+- [x] API disabled by default.
+- [x] API binds to `127.0.0.1` by default.
+- [x] API requires explicit enablement:
 
 ```env
 LDAPPY_API_ENABLED=true
 ```
 
-- [ ] API refuses to start without auth when enabled.
+- [x] API refuses to start without auth when enabled.
 
 ### Authentication
 
-- [ ] Add bearer token auth.
-- [ ] Add constant-time token comparison.
+- [x] Add bearer token auth.
+- [x] Add constant-time token comparison.
 - [ ] Add optional mTLS support.
-- [ ] Add API token loading from file:
+- [x] Add API token loading from file:
 
 ```env
 LDAPPY_API_TOKEN_FILE=/run/secrets/ldappy_api_token
@@ -250,26 +250,26 @@ LDAPPY_API_TOKEN_FILE=/run/secrets/ldappy_api_token
 
 ### Authorization
 
-- [ ] Split read-only and admin routes.
-- [ ] Add role model:
+- [x] Split read-only and admin routes.
+- [x] Add role model:
 
-  - [ ] read
-  - [ ] write
-  - [ ] admin
-- [ ] Protect password reset route.
-- [ ] Protect delete route.
+  - [x] read
+  - [x] write
+  - [x] admin
+- [x] Protect password reset route.
+- [x] Protect delete route.
 
 ### Request safety
 
-- [ ] Enforce HTTP methods.
-- [ ] Add request body size limits.
-- [ ] Validate JSON content type.
-- [ ] Validate DNs with LDAP DN parser.
-- [ ] Validate search base is within allowed suffix.
-- [ ] Limit search scope.
-- [ ] Limit search result count.
-- [ ] Limit LDAP filter length.
-- [ ] Add request timeout.
+- [x] Enforce HTTP methods.
+- [x] Add request body size limits.
+- [x] Validate JSON content type.
+- [x] Validate DNs with LDAP DN parser.
+- [x] Validate search base is within allowed suffix.
+- [x] Limit search scope.
+- [x] Limit search result count.
+- [x] Limit LDAP filter length.
+- [x] Add request timeout.
 
 ### Audit logging
 
@@ -290,9 +290,9 @@ LDAPPY_API_TOKEN_FILE=/run/secrets/ldappy_api_token
 
 ### Acceptance criteria
 
-- [ ] API cannot start insecurely by accident.
-- [ ] Mutating routes require authentication.
-- [ ] DNs and filters are validated.
+- [x] API cannot start insecurely by accident.
+- [x] Mutating routes require authentication.
+- [x] DNs and filters are validated.
 - [ ] Mutations are auditable.
 
 ---

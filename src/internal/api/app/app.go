@@ -97,7 +97,7 @@ func (a *App) AddRouteWithPolicy(path, method string, role RouteRole, handler Ap
 		if a.Cfg.API.MaxBodyBytes > 0 {
 			r.Body = http.MaxBytesReader(w, r.Body, a.Cfg.API.MaxBodyBytes)
 		}
-		if err := a.Authorize(r); err != nil {
+		if _, err := a.Authorize(r, role); err != nil {
 			http.Error(w, err.Error(), http.StatusUnauthorized)
 			a.Audit(r, requestID, role, path, "", "unauthorized", start)
 			return
@@ -107,19 +107,44 @@ func (a *App) AddRouteWithPolicy(path, method string, role RouteRole, handler Ap
 	})
 }
 
-func (a *App) Authorize(r *http.Request) error {
-	if a.Cfg.API.Token == "" {
-		return fmt.Errorf("api token is not configured")
-	}
+func (a *App) Authorize(r *http.Request, requiredRole RouteRole) (RouteRole, error) {
 	header := r.Header.Get("Authorization")
 	if !strings.HasPrefix(header, "Bearer ") {
-		return fmt.Errorf("missing bearer token")
+		return "", fmt.Errorf("missing bearer token")
 	}
 	token := strings.TrimSpace(strings.TrimPrefix(header, "Bearer "))
-	if subtle.ConstantTimeCompare([]byte(token), []byte(a.Cfg.API.Token)) != 1 {
-		return fmt.Errorf("invalid bearer token")
+
+	candidates := a.allowedTokens(requiredRole)
+	if len(candidates) == 0 {
+		return "", fmt.Errorf("no bearer token is configured for %s routes", requiredRole)
 	}
-	return nil
+	for _, candidate := range candidates {
+		if candidate.token != "" && subtle.ConstantTimeCompare([]byte(token), []byte(candidate.token)) == 1 {
+			return candidate.role, nil
+		}
+	}
+	return "", fmt.Errorf("invalid bearer token")
+}
+
+type tokenCandidate struct {
+	role  RouteRole
+	token string
+}
+
+func (a *App) allowedTokens(requiredRole RouteRole) []tokenCandidate {
+	adminToken := a.Cfg.API.AdminToken
+	if adminToken == "" {
+		adminToken = a.Cfg.API.Token
+	}
+
+	tokens := []tokenCandidate{{role: RoleAdmin, token: adminToken}}
+	if requiredRole == RoleWrite || requiredRole == RoleRead {
+		tokens = append(tokens, tokenCandidate{role: RoleWrite, token: a.Cfg.API.WriteToken})
+	}
+	if requiredRole == RoleRead {
+		tokens = append(tokens, tokenCandidate{role: RoleRead, token: a.Cfg.API.ReadToken})
+	}
+	return tokens
 }
 
 func (a *App) Audit(r *http.Request, requestID string, role RouteRole, operation, targetDN, result string, start time.Time) {

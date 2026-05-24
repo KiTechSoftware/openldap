@@ -38,6 +38,12 @@ type API struct {
 	Port             int    `toml:"port" json:"port"`
 	Token            string `toml:"token,omitempty" json:"-"`
 	TokenFile        string `toml:"token_file,omitempty" json:"token_file,omitempty"`
+	ReadToken        string `toml:"read_token,omitempty" json:"-"`
+	ReadTokenFile    string `toml:"read_token_file,omitempty" json:"read_token_file,omitempty"`
+	WriteToken       string `toml:"write_token,omitempty" json:"-"`
+	WriteTokenFile   string `toml:"write_token_file,omitempty" json:"write_token_file,omitempty"`
+	AdminToken       string `toml:"admin_token,omitempty" json:"-"`
+	AdminTokenFile   string `toml:"admin_token_file,omitempty" json:"admin_token_file,omitempty"`
 	RequestTimeoutMS int    `toml:"request_timeout_ms" json:"request_timeout_ms"`
 	MaxBodyBytes     int64  `toml:"max_body_bytes" json:"max_body_bytes"`
 	MaxSearchResults int    `toml:"max_search_results" json:"max_search_results"`
@@ -335,6 +341,45 @@ func (c *Config) envOverride() {
 			log.Warn("Unable to read API token file %s: %v", c.API.TokenFile, err)
 		}
 	}
+	if v := get("LDAPPY_API_READ_TOKEN"); v != "" {
+		c.API.ReadToken = v
+	}
+	if v := get("LDAPPY_API_READ_TOKEN_FILE"); v != "" {
+		c.API.ReadTokenFile = v
+	}
+	if c.API.ReadTokenFile != "" {
+		if secret, err := readSecretFile(c.API.ReadTokenFile); err == nil {
+			c.API.ReadToken = secret
+		} else {
+			log.Warn("Unable to read API read token file %s: %v", c.API.ReadTokenFile, err)
+		}
+	}
+	if v := get("LDAPPY_API_WRITE_TOKEN"); v != "" {
+		c.API.WriteToken = v
+	}
+	if v := get("LDAPPY_API_WRITE_TOKEN_FILE"); v != "" {
+		c.API.WriteTokenFile = v
+	}
+	if c.API.WriteTokenFile != "" {
+		if secret, err := readSecretFile(c.API.WriteTokenFile); err == nil {
+			c.API.WriteToken = secret
+		} else {
+			log.Warn("Unable to read API write token file %s: %v", c.API.WriteTokenFile, err)
+		}
+	}
+	if v := get("LDAPPY_API_ADMIN_TOKEN"); v != "" {
+		c.API.AdminToken = v
+	}
+	if v := get("LDAPPY_API_ADMIN_TOKEN_FILE"); v != "" {
+		c.API.AdminTokenFile = v
+	}
+	if c.API.AdminTokenFile != "" {
+		if secret, err := readSecretFile(c.API.AdminTokenFile); err == nil {
+			c.API.AdminToken = secret
+		} else {
+			log.Warn("Unable to read API admin token file %s: %v", c.API.AdminTokenFile, err)
+		}
+	}
 	if v := get("LDAPPY_API_REQUEST_TIMEOUT_MS"); v != "" {
 		if n, err := strconv.Atoi(v); err == nil {
 			c.API.RequestTimeoutMS = n
@@ -424,8 +469,8 @@ func (c *Config) Validate() error {
 	if c.TLS.Method != "" && c.TLS.Method != "openssl" && c.TLS.Method != "letsencrypt" {
 		return fmt.Errorf("invalid tls.method: %s", c.TLS.Method)
 	}
-	if c.API.Enabled && c.API.Token == "" {
-		return fmt.Errorf("api.enabled requires a readable api.token or api.token_file")
+	if c.API.Enabled && c.API.Token == "" && c.API.ReadToken == "" && c.API.WriteToken == "" && c.API.AdminToken == "" {
+		return fmt.Errorf("api.enabled requires at least one readable API bearer token")
 	}
 	if c.API.RequestTimeoutMS < 0 {
 		return fmt.Errorf("api.request_timeout_ms cannot be negative")

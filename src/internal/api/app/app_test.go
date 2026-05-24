@@ -16,13 +16,49 @@ func TestAuthorizeRequiresBearerToken(t *testing.T) {
 	a := NewApp(context.Background(), &cfg)
 
 	req := httptest.NewRequest(http.MethodGet, "/v1/ping", nil)
-	require.Error(t, a.Authorize(req))
+	_, err := a.Authorize(req, RoleRead)
+	require.Error(t, err)
 
 	req.Header.Set("Authorization", "Bearer wrong")
-	require.Error(t, a.Authorize(req))
+	_, err = a.Authorize(req, RoleRead)
+	require.Error(t, err)
 
 	req.Header.Set("Authorization", "Bearer secret")
-	require.NoError(t, a.Authorize(req))
+	role, err := a.Authorize(req, RoleRead)
+	require.NoError(t, err)
+	require.Equal(t, RoleAdmin, role)
+}
+
+func TestAuthorizeEnforcesRouteRoles(t *testing.T) {
+	cfg := config.Default()
+	cfg.API.ReadToken = "read"
+	cfg.API.WriteToken = "write"
+	cfg.API.AdminToken = "admin"
+	a := NewApp(context.Background(), &cfg)
+
+	req := httptest.NewRequest(http.MethodGet, "/v1/ping", nil)
+	req.Header.Set("Authorization", "Bearer read")
+	role, err := a.Authorize(req, RoleRead)
+	require.NoError(t, err)
+	require.Equal(t, RoleRead, role)
+
+	_, err = a.Authorize(req, RoleWrite)
+	require.Error(t, err)
+
+	req.Header.Set("Authorization", "Bearer write")
+	role, err = a.Authorize(req, RoleRead)
+	require.NoError(t, err)
+	require.Equal(t, RoleWrite, role)
+	role, err = a.Authorize(req, RoleWrite)
+	require.NoError(t, err)
+	require.Equal(t, RoleWrite, role)
+	_, err = a.Authorize(req, RoleAdmin)
+	require.Error(t, err)
+
+	req.Header.Set("Authorization", "Bearer admin")
+	role, err = a.Authorize(req, RoleAdmin)
+	require.NoError(t, err)
+	require.Equal(t, RoleAdmin, role)
 }
 
 func TestAddRouteWithPolicyRejectsWrongMethod(t *testing.T) {
@@ -40,4 +76,3 @@ func TestAddRouteWithPolicyRejectsWrongMethod(t *testing.T) {
 	a.Mux.ServeHTTP(res, req)
 	require.Equal(t, http.StatusMethodNotAllowed, res.Code)
 }
-

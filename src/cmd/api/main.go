@@ -32,8 +32,8 @@ func main() {
 		log.InfoCtx(ctx, "ldappy API disabled; set LDAPPY_API_ENABLED=true to start it")
 		return
 	}
-	if cfg.API.Token == "" {
-		log.ErrorCtx(ctx, "API enabled but no bearer token configured; set LDAPPY_API_TOKEN or LDAPPY_API_TOKEN_FILE")
+	if cfg.API.Token == "" && cfg.API.ReadToken == "" && cfg.API.WriteToken == "" && cfg.API.AdminToken == "" {
+		log.ErrorCtx(ctx, "API enabled but no bearer token configured; set LDAPPY_API_ADMIN_TOKEN, LDAPPY_API_TOKEN, or a token file")
 		os.Exit(1)
 	}
 
