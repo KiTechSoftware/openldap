@@ -243,6 +243,12 @@ slapd slapd/no_configuration boolean false
 			return report.Fail("failed to configure OpenLDAP password hash module", err)
 		}
 	}
+	if err := ensureRequiredSchemas(ctx); err != nil {
+		return report.Fail("failed to configure required OpenLDAP schemas", err)
+	}
+	if err := ensureRecommendedOverlays(ctx); err != nil {
+		return report.Fail("failed to configure recommended OpenLDAP overlays", err)
+	}
 
 	// 4. Inject admin hash into both config & data DB
 	setRootLDIF := fmt.Sprintf(`
@@ -440,6 +446,123 @@ olcModuleLoad: pw-sha2.la
 		"ldapmodify -Q -Y EXTERNAL -H ldapi:/// >/dev/null 2>&1 || true")
 
 	return nil
+}
+
+func ensureRequiredSchemas(ctx context.Context) error {
+	required := []struct {
+		name string
+		path string
+	}{
+		{name: "core", path: "/etc/ldap/schema/core.ldif"},
+		{name: "cosine", path: "/etc/ldap/schema/cosine.ldif"},
+		{name: "inetorgperson", path: "/etc/ldap/schema/inetorgperson.ldif"},
+		{name: "nis", path: "/etc/ldap/schema/nis.ldif"},
+	}
+
+	for _, schema := range required {
+		if schemaConfigExists(ctx, schema.name) {
+			continue
+		}
+		if _, err := os.Stat(schema.path); err != nil {
+			return fmt.Errorf("required schema %s is unavailable at %s: %w", schema.name, schema.path, err)
+		}
+		log.InfoCtx(ctx, "Applying required schema: %s", schema.name)
+		if err := lifecycleRunContext(ctx, "ldapadd", "-Q", "-Y", "EXTERNAL", "-H", "ldapi:///", "-f", schema.path); err != nil {
+			return fmt.Errorf("failed to apply schema %s: %w", schema.name, err)
+		}
+	}
+	return nil
+}
+
+func schemaConfigExists(ctx context.Context, name string) bool {
+	query := fmt.Sprintf("ldapsearch -Q -Y EXTERNAL -H ldapi:/// -b cn=schema,cn=config -LLL '(cn=*%s*)' dn | grep '^dn:' >/dev/null", name)
+	return lifecycleRunContext(ctx, "bash", "-c", query) == nil
+}
+
+func ensureRecommendedOverlays(ctx context.Context) error {
+	for _, module := range []string{"memberof.la", "refint.la", "ppolicy.la"} {
+		if err := loadModule(ctx, module); err != nil {
+			return err
+		}
+	}
+
+	overlays := []struct {
+		name string
+		ldif string
+	}{
+		{
+			name: "memberof",
+			ldif: `
+dn: olcOverlay=memberof,olcDatabase={1}mdb,cn=config
+objectClass: olcOverlayConfig
+objectClass: olcMemberOf
+olcOverlay: memberof
+olcMemberOfDangling: ignore
+olcMemberOfRefInt: TRUE
+olcMemberOfGroupOC: groupOfNames
+olcMemberOfMemberAD: member
+olcMemberOfMemberOfAD: memberOf
+`,
+		},
+		{
+			name: "refint",
+			ldif: `
+dn: olcOverlay=refint,olcDatabase={1}mdb,cn=config
+objectClass: olcOverlayConfig
+objectClass: olcRefintConfig
+olcOverlay: refint
+olcRefintAttribute: member
+olcRefintAttribute: manager
+olcRefintAttribute: owner
+`,
+		},
+		{
+			name: "ppolicy",
+			ldif: `
+dn: olcOverlay=ppolicy,olcDatabase={1}mdb,cn=config
+objectClass: olcOverlayConfig
+objectClass: olcPPolicyConfig
+olcOverlay: ppolicy
+olcPPolicyHashCleartext: TRUE
+olcPPolicyUseLockout: TRUE
+`,
+		},
+	}
+
+	for _, overlay := range overlays {
+		if overlayExists(ctx, overlay.name) {
+			continue
+		}
+		log.InfoCtx(ctx, "Configuring recommended overlay: %s", overlay.name)
+		if err := lifecycleEchoToContext(ctx, "bash", overlay.ldif, "-c", "ldapadd -Q -Y EXTERNAL -H ldapi:/// >/dev/null"); err != nil {
+			return fmt.Errorf("failed to configure overlay %s: %w", overlay.name, err)
+		}
+	}
+	return nil
+}
+
+func loadModule(ctx context.Context, module string) error {
+	ldif := fmt.Sprintf(`
+dn: cn=module{0},cn=config
+changetype: modify
+add: olcModuleLoad
+olcModuleLoad: %s
+`, module)
+	_ = lifecycleEchoToContext(ctx, "bash", ldif, "-c", "ldapmodify -Q -Y EXTERNAL -H ldapi:/// >/dev/null 2>&1 || true")
+	if !moduleLoaded(ctx, module) {
+		return fmt.Errorf("module %s is not loaded", module)
+	}
+	return nil
+}
+
+func moduleLoaded(ctx context.Context, module string) bool {
+	query := fmt.Sprintf("ldapsearch -Q -Y EXTERNAL -H ldapi:/// -b cn=config -LLL '(objectClass=olcModuleList)' olcModuleLoad | grep '%s' >/dev/null", module)
+	return lifecycleRunContext(ctx, "bash", "-c", query) == nil
+}
+
+func overlayExists(ctx context.Context, overlay string) bool {
+	query := fmt.Sprintf("ldapsearch -Q -Y EXTERNAL -H ldapi:/// -b olcDatabase={1}mdb,cn=config -LLL '(olcOverlay=%s)' dn | grep '^dn:' >/dev/null", overlay)
+	return lifecycleRunContext(ctx, "bash", "-c", query) == nil
 }
 
 func retry(ctx context.Context, attempts int, delay time.Duration, fn func() error) error {

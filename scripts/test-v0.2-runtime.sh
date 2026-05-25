@@ -180,11 +180,22 @@ assert_image_metadata() {
 assert_generated_runtime() {
   name="$1"
 
+  for tool in ldapadd ldapmodify ldapsearch ldappasswd slappasswd; do
+    "$CONTAINER_ENGINE" exec "$name" sh -lc "command -v $tool" >/dev/null
+  done
   "$CONTAINER_ENGINE" exec "$name" ps -eo user,comm,args | grep -E '^openldap +slapd ' >/dev/null
   "$CONTAINER_ENGINE" exec "$name" stat -c '%U:%G %a %n' /etc/ssl/ldap/server.key | grep 'openldap:openldap 600' >/dev/null
   wait_for_tls_config "$name"
+  for schema in core cosine inetorgperson nis; do
+    "$CONTAINER_ENGINE" exec "$name" ldapsearch -Q -Y EXTERNAL -H ldapi:/// -b cn=schema,cn=config -LLL \
+      "(cn=*$schema*)" dn | grep '^dn:' >/dev/null
+  done
   "$CONTAINER_ENGINE" exec "$name" ldapsearch -Y EXTERNAL -H ldapi:/// -b cn=schema,cn=config -LLL \
     '(olcObjectClasses=*ldapPublicKey*)' olcObjectClasses | grep 'ldapPublicKey' >/dev/null
+  for overlay in memberof refint ppolicy; do
+    "$CONTAINER_ENGINE" exec "$name" ldapsearch -Q -Y EXTERNAL -H ldapi:/// -b 'olcDatabase={1}mdb,cn=config' -LLL \
+      "(olcOverlay=$overlay)" dn | grep '^dn:' >/dev/null
+  done
 
   "$CONTAINER_ENGINE" exec "$name" /usr/local/bin/healthcheck.sh basic >/dev/null
   "$CONTAINER_ENGINE" exec -e LDAP_ADMIN_PASSWORD="$LDAP_ADMIN_PASSWORD" "$name" /usr/local/bin/healthcheck.sh auth >/dev/null
@@ -214,6 +225,10 @@ assert_mounted_tls() {
   run_container "$name" "$dir" -e LDAP_CA_FILE=/etc/ssl/ldap/ca.crt
   wait_for_bind "$name" || {
     fail "mounted TLS container did not accept admin bind"
+    return 1
+  }
+  wait_for_tls_config "$name" || {
+    fail "mounted TLS container did not expose TLS config over ldapi"
     return 1
   }
 
