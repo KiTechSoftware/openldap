@@ -88,7 +88,9 @@ chown "$LDAP_USER:$LDAP_GROUP" "$LDAPPY_BOOTSTRAP_MARKER_DIR"
 
 repair_ownership() {
   echo "[ldappy-entrypoint] Repairing LDAP ownership..."
-  chown -R "$LDAP_USER:$LDAP_GROUP" "$LDAP_DATA_DIR" "$LDAP_CONFIG_DIR" "$LDAP_LOG_DIR" "$LDAPPY_DIR" "$LDAP_CERT_DIR" "$LDAP_RUN_DIR"
+  chown -R "$LDAP_USER:$LDAP_GROUP" "$LDAP_DATA_DIR" "$LDAP_CONFIG_DIR" "$LDAP_LOG_DIR" "$LDAP_CERT_DIR" "$LDAP_RUN_DIR"
+  chown "$LDAP_USER:$LDAP_GROUP" "$LDAPPY_DIR"
+  chown -R "$LDAP_USER:$LDAP_GROUP" "$LDAPPY_BOOTSTRAP_MARKER_DIR"
 }
 
 seed_if_empty() {
