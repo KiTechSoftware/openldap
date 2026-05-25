@@ -211,6 +211,28 @@ assert_generated_runtime() {
   "$CONTAINER_ENGINE" logs "$name" | grep 'TLS configured successfully' >/dev/null
 }
 
+assert_schema_repair_after_restart() {
+  name="$1"
+
+  "$CONTAINER_ENGINE" exec "$name" ldapdelete -Q -Y EXTERNAL -H ldapi:/// \
+    'cn=openssh-lpk,cn=schema,cn=config' >/dev/null 2>&1 || true
+
+  if "$CONTAINER_ENGINE" exec "$name" ldapsearch -Q -Y EXTERNAL -H ldapi:/// -b cn=schema,cn=config -LLL \
+    '(olcObjectClasses=*ldapPublicKey*)' dn | grep '^dn:' >/dev/null; then
+    fail "ldapPublicKey schema should be absent after manual delete"
+    return 1
+  fi
+
+  "$CONTAINER_ENGINE" restart "$name" >/dev/null
+  wait_for_bind "$name" || {
+    fail "container did not recover after restart"
+    return 1
+  }
+
+  "$CONTAINER_ENGINE" exec "$name" ldapsearch -Q -Y EXTERNAL -H ldapi:/// -b cn=schema,cn=config -LLL \
+    '(olcObjectClasses=*ldapPublicKey*)' dn | grep '^dn:' >/dev/null
+}
+
 assert_mounted_tls() {
   dir="$1"
   name="$2"
@@ -255,7 +277,8 @@ wait_for_bind "$CONTAINER_NAME" || {
   exit 1
 }
 assert_generated_runtime "$CONTAINER_NAME"
-success "Generated TLS, healthchecks, non-root slapd, and logs verified"
+assert_schema_repair_after_restart "$CONTAINER_NAME"
+success "Generated TLS, healthchecks, non-root slapd, schema auto-repair, and logs verified"
 
 info "Starting fresh runtime check with LDAP_ADMIN_PASSWORD_FILE"
 printf '%s\n' "$LDAP_ADMIN_PASSWORD" > "$FILE_SECRET_STATE_DIR/secrets/openldap-admin-password"

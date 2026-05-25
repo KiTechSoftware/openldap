@@ -129,12 +129,60 @@ seed_if_empty() {
   fi
 }
 
+start_temp_slapd() {
+  echo "[ldappy-entrypoint] Starting temporary slapd..."
+  /usr/sbin/slapd -h "ldap://127.0.0.1:$LDAP_PORT ldapi:///" \
+    -u "$LDAP_USER" -g "$LDAP_GROUP" -d 0 &
+  TEMP_SLAPD_PID=$!
+}
+
+wait_temp_slapd_ready() {
+  max_tries="${1:-15}"
+  tries=0
+  until ldapwhoami -x -H "ldap://127.0.0.1:$LDAP_PORT" >/dev/null 2>&1; do
+    tries=$((tries+1))
+    if [ "$tries" -gt "$max_tries" ]; then
+      echo "[ldappy-entrypoint] ❌ slapd failed to start." >&2
+      return 1
+    fi
+    echo "[ldappy-entrypoint] Waiting for slapd to become ready ($tries/$max_tries)..."
+    sleep 1
+  done
+  echo "[ldappy-entrypoint] ✅ slapd is ready."
+}
+
 stop_temp_slapd() {
   if [ -n "${TEMP_SLAPD_PID:-}" ] && kill -0 "$TEMP_SLAPD_PID" >/dev/null 2>&1; then
     echo "[ldappy-entrypoint] Stopping temporary slapd (pid=$TEMP_SLAPD_PID)..."
     kill -TERM "$TEMP_SLAPD_PID" >/dev/null 2>&1 || true
     wait "$TEMP_SLAPD_PID" >/dev/null 2>&1 || true
   fi
+}
+
+reconcile_built_in_schema() {
+  built_in_schema_dir="/usr/share/ldappy/schema.d"
+
+  if [ ! -d "$built_in_schema_dir" ]; then
+    return 0
+  fi
+
+  applied=0
+  skipped=0
+
+  for schema_file in "$built_in_schema_dir"/*.ldif; do
+    if [ ! -f "$schema_file" ]; then
+      continue
+    fi
+
+    if ldapadd -Q -Y EXTERNAL -H ldapi:/// -f "$schema_file" >/dev/null 2>&1; then
+      echo "[ldappy-entrypoint] Applied missing built-in schema: $(basename "$schema_file")"
+      applied=$((applied+1))
+    else
+      skipped=$((skipped+1))
+    fi
+  done
+
+  echo "[ldappy-entrypoint] Built-in schema reconciliation complete (applied=$applied skipped=$skipped)."
 }
 
 stop_pidfile_slapd() {
@@ -203,27 +251,16 @@ if [ "$run_init" = "true" ]; then
   # ---------------------------------------------------------------------------
   # Start slapd temporarily for ldappy init
   # ---------------------------------------------------------------------------
-  echo "[ldappy-entrypoint] Starting temporary slapd..."
-  /usr/sbin/slapd -h "ldap://127.0.0.1:$LDAP_PORT ldapi:///" \
-    -u "$LDAP_USER" -g "$LDAP_GROUP" -d 0 &
-  TEMP_SLAPD_PID=$!
+  start_temp_slapd
   trap 'stop_temp_slapd' EXIT
 
   # ---------------------------------------------------------------------------
   # Wait for slapd readiness
   # ---------------------------------------------------------------------------
-  tries=0
-  until ldapwhoami -x -H "ldap://127.0.0.1:$LDAP_PORT" >/dev/null 2>&1; do
-    tries=$((tries+1))
-    if [ "$tries" -gt 15 ]; then
-      echo "[ldappy-entrypoint] ❌ slapd failed to start for initialization." >&2
-      stop_temp_slapd
-      exit 1
-    fi
-    echo "[ldappy-entrypoint] Waiting for slapd to become ready ($tries/15)..."
-    sleep 1
-  done
-  echo "[ldappy-entrypoint] ✅ slapd is ready."
+  if ! wait_temp_slapd_ready 15; then
+    stop_temp_slapd
+    exit 1
+  fi
 
   # ---------------------------------------------------------------------------
   # Run ldappy initialization
@@ -264,6 +301,17 @@ if [ "$run_init" = "true" ]; then
   stop_pidfile_slapd
 else
   echo "[ldappy-entrypoint] Skipping LDAP initialization; existing state is preserved."
+  # Keep built-in schema definitions up to date across upgrades without forcing reinit.
+  start_temp_slapd
+  trap 'stop_temp_slapd' EXIT
+  if wait_temp_slapd_ready 15; then
+    reconcile_built_in_schema
+  else
+    echo "[ldappy-entrypoint] ⚠️ Could not start temporary slapd for schema reconciliation; continuing startup."
+  fi
+  stop_temp_slapd
+  trap - EXIT
+  stop_pidfile_slapd
 fi
 
 # ---------------------------------------------------------------------------
