@@ -353,6 +353,12 @@ LDAP_ADMIN_PASSWORD_FILE=/run/secrets/ldap_admin_password
 
 ---
 
+## v0.5.1-beta — Single-Node Stability and Bug Fixes
+
+enable secret support for addmin password, enable podman/docker file secrets support
+
+---
+
 ## v0.6.0-beta — Provider/Consumer Replication
 
 **Goal:** Support read-scaling and standby nodes.
