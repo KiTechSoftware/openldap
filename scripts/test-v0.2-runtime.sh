@@ -104,6 +104,18 @@ wait_for_tls_config() {
   return 1
 }
 
+wait_for_file_secret_healthcheck() {
+  name="$1"
+  for i in {1..60}; do
+    if "$CONTAINER_ENGINE" exec -e LDAP_ADMIN_PASSWORD_FILE=/run/secrets/openldap-admin-password \
+      "$name" /usr/local/bin/healthcheck.sh auth >/dev/null 2>&1; then
+      return 0
+    fi
+    sleep 1
+  done
+  return 1
+}
+
 run_container() {
   name="$1"
   dir="$2"
@@ -114,6 +126,23 @@ run_container() {
     -e LDAP_ADMIN_PASSWORD="$LDAP_ADMIN_PASSWORD" \
     -e LDAPPY_API_ENABLED=false \
     "$@" \
+    -v "$dir/data:/var/lib/ldap:Z" \
+    -v "$dir/slapd.d:/etc/ldap/slapd.d:Z" \
+    -v "$dir/config:/etc/ldappy:Z" \
+    -v "$dir/certs:/etc/ssl/ldap:Z" \
+    -v "$dir/logs:/var/log/ldap:Z" \
+    -v "$dir/secrets:/run/secrets:ro,Z" \
+    "$IMAGE_NAME" >/dev/null
+}
+
+run_container_with_file_secret() {
+  name="$1"
+  dir="$2"
+
+  "$CONTAINER_ENGINE" run -d \
+    --name "$name" \
+    -e LDAP_ADMIN_PASSWORD_FILE=/run/secrets/openldap-admin-password \
+    -e LDAPPY_API_ENABLED=false \
     -v "$dir/data:/var/lib/ldap:Z" \
     -v "$dir/slapd.d:/etc/ldap/slapd.d:Z" \
     -v "$dir/config:/etc/ldappy:Z" \
@@ -154,6 +183,8 @@ assert_generated_runtime() {
   "$CONTAINER_ENGINE" exec "$name" ps -eo user,comm,args | grep -E '^openldap +slapd ' >/dev/null
   "$CONTAINER_ENGINE" exec "$name" stat -c '%U:%G %a %n' /etc/ssl/ldap/server.key | grep 'openldap:openldap 600' >/dev/null
   wait_for_tls_config "$name"
+  "$CONTAINER_ENGINE" exec "$name" ldapsearch -Y EXTERNAL -H ldapi:/// -b cn=schema,cn=config -LLL \
+    '(olcObjectClasses=*ldapPublicKey*)' olcObjectClasses | grep 'ldapPublicKey' >/dev/null
 
   "$CONTAINER_ENGINE" exec "$name" /usr/local/bin/healthcheck.sh basic >/dev/null
   "$CONTAINER_ENGINE" exec -e LDAP_ADMIN_PASSWORD="$LDAP_ADMIN_PASSWORD" "$name" /usr/local/bin/healthcheck.sh auth >/dev/null
@@ -213,15 +244,12 @@ success "Generated TLS, healthchecks, non-root slapd, and logs verified"
 
 info "Starting fresh runtime check with LDAP_ADMIN_PASSWORD_FILE"
 printf '%s\n' "$LDAP_ADMIN_PASSWORD" > "$FILE_SECRET_STATE_DIR/secrets/openldap-admin-password"
-run_container "$FILE_SECRET_CONTAINER_NAME" "$FILE_SECRET_STATE_DIR" \
-  -e LDAP_ADMIN_PASSWORD= \
-  -e LDAP_ADMIN_PASSWORD_FILE=/run/secrets/openldap-admin-password
+run_container_with_file_secret "$FILE_SECRET_CONTAINER_NAME" "$FILE_SECRET_STATE_DIR"
 wait_for_bind "$FILE_SECRET_CONTAINER_NAME" || {
   fail "file-secret container did not accept admin bind"
   exit 1
 }
-"$CONTAINER_ENGINE" exec -e LDAP_ADMIN_PASSWORD= -e LDAP_ADMIN_PASSWORD_FILE=/run/secrets/openldap-admin-password \
-  "$FILE_SECRET_CONTAINER_NAME" /usr/local/bin/healthcheck.sh auth >/dev/null
+wait_for_file_secret_healthcheck "$FILE_SECRET_CONTAINER_NAME"
 success "LDAP_ADMIN_PASSWORD_FILE initializes LDAP and supports auth healthcheck"
 
 info "Checking secret conflict and invalid file failures"

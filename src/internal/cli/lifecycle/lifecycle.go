@@ -18,6 +18,8 @@ import (
 	"github.com/kitechsoftware/ldappy/internal/common/ui/text"
 )
 
+const builtInSchemaDir = "/usr/share/ldappy/schema.d"
+
 // ---------- LifecycleReport ----------
 
 type LifecycleReport struct {
@@ -319,7 +321,11 @@ userPassword: %s
 }
 
 func applyBootstrap(ctx context.Context, cfg *config.Config) error {
-	if cfg.Bootstrap.SchemaDir == "" && cfg.Bootstrap.LDIFDir == "" {
+	builtInSchemaAvailable := false
+	if info, err := os.Stat(builtInSchemaDir); err == nil && info.IsDir() {
+		builtInSchemaAvailable = true
+	}
+	if !builtInSchemaAvailable && cfg.Bootstrap.SchemaDir == "" && cfg.Bootstrap.LDIFDir == "" {
 		return nil
 	}
 	if cfg.Bootstrap.MarkerDir == "" {
@@ -328,8 +334,15 @@ func applyBootstrap(ctx context.Context, cfg *config.Config) error {
 	if err := os.MkdirAll(cfg.Bootstrap.MarkerDir, 0o755); err != nil {
 		return fmt.Errorf("failed to create bootstrap marker dir: %w", err)
 	}
-	if cfg.Bootstrap.SchemaDir != "" {
-		if err := applyBootstrapDir(ctx, cfg.Bootstrap.SchemaDir, cfg.Bootstrap.MarkerDir, "schema", func(path string) error {
+	schemaDirs := []string{}
+	if builtInSchemaAvailable {
+		schemaDirs = append(schemaDirs, builtInSchemaDir)
+	}
+	if cfg.Bootstrap.SchemaDir != "" && filepath.Clean(cfg.Bootstrap.SchemaDir) != filepath.Clean(builtInSchemaDir) {
+		schemaDirs = append(schemaDirs, cfg.Bootstrap.SchemaDir)
+	}
+	for _, schemaDir := range schemaDirs {
+		if err := applyBootstrapDir(ctx, schemaDir, cfg.Bootstrap.MarkerDir, "schema", func(path string) error {
 			return lifecycleRunContext(ctx, "ldapadd", "-Y", "EXTERNAL", "-H", "ldapi:///", "-f", path)
 		}); err != nil {
 			return err

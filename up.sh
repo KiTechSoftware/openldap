@@ -6,7 +6,7 @@ set -euo pipefail
 
 cd "$(dirname "$0")"
 
-IMAGE_NAME="${IMAGE_NAME:-docker.io/hlw1/openldap:v0.5.0}"
+IMAGE_NAME="${IMAGE_NAME:-docker.io/hlw1/openldap:v0.5.1}"
 BUILD_IMAGE="${BUILD_IMAGE:-false}"
 CONTAINER_NAME="${CONTAINER_NAME:-ldappy}"
 ENV_FILE=".env"
@@ -14,6 +14,8 @@ STATE_DIR="${STATE_DIR:-./ldappy}"
 SECRETS_DIR="$STATE_DIR/secrets"
 LDAP_ADMIN_PASSWORD_FILE_HOST="$SECRETS_DIR/ldap_admin_password"
 LDAPPY_API_TOKEN_FILE_HOST="$SECRETS_DIR/ldappy_api_token"
+LDAP_ADMIN_SECRET_NAME="${LDAP_ADMIN_SECRET_NAME:-openldap-admin-password}"
+LDAPPY_API_TOKEN_SECRET_NAME="${LDAPPY_API_TOKEN_SECRET_NAME:-openldap-api-token}"
 LDAP_CA_FILE_HOST="${LDAP_CA_FILE_HOST:-$STATE_DIR/certs/ca.crt}"
 API_ENABLED="${LDAPPY_API_ENABLED:-true}"
 API_PORT="${LDAPPY_API_PORT:-8080}"
@@ -58,6 +60,20 @@ if podman container exists "$CONTAINER_NAME"; then
   podman rm -f "$CONTAINER_NAME"
 fi
 
+sync_podman_secret() {
+  local name="$1"
+  local source_file="$2"
+
+  if podman secret inspect "$name" >/dev/null 2>&1; then
+    podman secret rm "$name" >/dev/null
+  fi
+  podman secret create "$name" "$source_file" >/dev/null
+}
+
+echo "Syncing Podman secrets from files..."
+sync_podman_secret "$LDAP_ADMIN_SECRET_NAME" "$LDAP_ADMIN_PASSWORD_FILE_HOST"
+sync_podman_secret "$LDAPPY_API_TOKEN_SECRET_NAME" "$LDAPPY_API_TOKEN_FILE_HOST"
+
 # Use --env-file if present, otherwise pass env vars (defaults to empty if unset)
 ENV_ARGS=()
 if [ -f "$ENV_FILE" ]; then
@@ -79,7 +95,7 @@ podman run --detach \
   -e LDAP_DOMAIN="${LDAP_DOMAIN:-example.com}" \
   -e LDAP_BASE_DN="${LDAP_BASE_DN:-dc=example,dc=com}" \
   -e LDAP_ROOT_USER="${LDAP_ROOT_USER:-admin}" \
-  -e LDAP_ADMIN_PASSWORD_FILE="/run/secrets/ldap_admin_password" \
+  -e LDAP_ADMIN_PASSWORD_FILE="/run/secrets/openldap-admin-password" \
   -e LDAP_USER="${LDAP_USER:-openldap}" \
   -e LDAP_GROUP="${LDAP_GROUP:-openldap}" \
   -e LDAP_ENABLE_TLS="${LDAP_ENABLE_TLS:-true}" \
@@ -103,7 +119,8 @@ podman run --detach \
   -v "$STATE_DIR/schema.d:/etc/ldappy/schema.d:ro,Z" \
   -v "$STATE_DIR/bootstrap.ldif.d:/etc/ldappy/bootstrap.ldif.d:ro,Z" \
   -v "$STATE_DIR/bootstrap-markers:/etc/ldappy/bootstrap.d:Z" \
-  -v "$SECRETS_DIR:/run/secrets:ro,Z" \
+  --secret "$LDAP_ADMIN_SECRET_NAME,target=/run/secrets/openldap-admin-password,mode=0444" \
+  --secret "$LDAPPY_API_TOKEN_SECRET_NAME,target=/run/secrets/ldappy_api_token,mode=0444" \
   -p "$API_PORT:8080" \
   -p "$LDAP_PORT_HOST:389" \
   -p "$LDAPS_PORT_HOST:636" \

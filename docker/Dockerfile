@@ -37,6 +37,7 @@ COPY docker/entrypoint.sh /usr/local/bin/entrypoint.sh
 COPY scripts/healthcheck.sh /usr/local/bin/healthcheck.sh
 COPY scripts/configure-tls.sh /usr/local/bin/configure-tls.sh
 COPY scripts/secret-env.sh /usr/local/lib/secret-env.sh
+COPY docker/schema/ /usr/share/ldappy/schema.d/
 
 RUN chmod +x /usr/local/bin/ldappy /usr/local/bin/ldappy_api /usr/local/bin/entrypoint.sh /usr/local/bin/healthcheck.sh /usr/local/bin/configure-tls.sh
 
