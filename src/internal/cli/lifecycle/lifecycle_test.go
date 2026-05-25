@@ -3,6 +3,8 @@ package lifecycle
 import (
 	"context"
 	"errors"
+	"os"
+	"path/filepath"
 	"testing"
 	"time"
 
@@ -129,6 +131,7 @@ func TestInstallSuccess(t *testing.T) {
 
 	ctx := context.Background()
 	cfg := config.Default()
+	cfg.Modules.PasswordHashing = false
 	report := Install(ctx, &cfg, false, false)
 	assert.True(t, report.Success)
 }
@@ -149,8 +152,49 @@ func TestInitSuccess(t *testing.T) {
 
 	ctx := context.Background()
 	cfg := config.Default()
+	cfg.Modules.PasswordHashing = false
 	report := Init(ctx, &cfg, false, true) // force=true to skip /etc/ldap check
 	assert.True(t, report.Success)
+}
+
+func TestApplyBootstrapAppliesLDIFFilesOnce(t *testing.T) {
+	setupMocks()
+	defer teardownMocks()
+
+	dir := t.TempDir()
+	markerDir := t.TempDir()
+	ldif := filepath.Join(dir, "01-users.ldif")
+	assert.NoError(t, os.WriteFile(ldif, []byte("dn: ou=People,dc=example,dc=com\nobjectClass: organizationalUnit\nou: People\n"), 0o644))
+
+	var applied []string
+	lifecycleRunContext = func(ctx context.Context, cmd string, args ...string) error {
+		if cmd == "ldapadd" {
+			applied = append(applied, args[len(args)-1])
+		}
+		return nil
+	}
+
+	cfg := config.Default()
+	cfg.LDAP.AdminPassword = "secret"
+	cfg.Bootstrap.LDIFDir = dir
+	cfg.Bootstrap.MarkerDir = markerDir
+
+	assert.NoError(t, applyBootstrap(context.Background(), &cfg))
+	assert.Equal(t, []string{ldif}, applied)
+
+	applied = nil
+	assert.NoError(t, applyBootstrap(context.Background(), &cfg))
+	assert.Empty(t, applied)
+}
+
+func TestWriteSecretTempFileDoesNotAppendNewline(t *testing.T) {
+	path, cleanup, err := writeSecretTempFile("secret")
+	assert.NoError(t, err)
+	defer cleanup()
+
+	data, err := os.ReadFile(path)
+	assert.NoError(t, err)
+	assert.Equal(t, "secret", string(data))
 }
 
 // func TestInitFailOnPasswordHash(t *testing.T) {

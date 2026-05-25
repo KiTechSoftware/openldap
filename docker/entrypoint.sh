@@ -24,6 +24,9 @@ LDAP_CERT_FILE="${LDAP_CERT_FILE:-$LDAP_CERT_DIR/server.crt}"
 LDAP_KEY_FILE="${LDAP_KEY_FILE:-$LDAP_CERT_DIR/server.key}"
 LDAP_CA_FILE="${LDAP_CA_FILE:-${LDAP_TLS_CA_FILE:-}}"
 LDAP_ENABLE_TLS="${LDAP_ENABLE_TLS:-true}"
+LDAPPY_SCHEMA_DIR="${LDAPPY_SCHEMA_DIR:-}"
+LDAPPY_BOOTSTRAP_LDIF_DIR="${LDAPPY_BOOTSTRAP_LDIF_DIR:-}"
+LDAPPY_BOOTSTRAP_MARKER_DIR="${LDAPPY_BOOTSTRAP_MARKER_DIR:-$LDAPPY_DIR/bootstrap.d}"
 LDAPPY_INIT_MARKER="${LDAPPY_INIT_MARKER:-$LDAP_DATA_DIR/.ldappy-initialized}"
 LDAPPY_FORCE_INIT="${LDAPPY_FORCE_INIT:-false}"
 LDAPPY_REPAIR_OWNERSHIP="${LDAPPY_REPAIR_OWNERSHIP:-false}"
@@ -51,6 +54,9 @@ export LDAP_CERT_FILE
 export LDAP_KEY_FILE
 export LDAP_CA_FILE
 export LDAP_ENABLE_TLS
+export LDAPPY_SCHEMA_DIR
+export LDAPPY_BOOTSTRAP_LDIF_DIR
+export LDAPPY_BOOTSTRAP_MARKER_DIR
 
 echo "[ldappy-entrypoint] 🚀 Starting OpenLDAP initialization..."
 
@@ -76,7 +82,9 @@ echo "[ldappy-entrypoint] Using LDAP user/group: $LDAP_USER:$LDAP_GROUP"
 # Ensure directories exist and ownerships are correct
 # ---------------------------------------------------------------------------
 mkdir -p "$LDAP_DATA_DIR" "$LDAP_CONFIG_DIR" "$LDAP_LOG_DIR" "$LDAPPY_DIR" "$LDAP_CERT_DIR" "$LDAP_RUN_DIR"
+mkdir -p "$LDAPPY_BOOTSTRAP_MARKER_DIR"
 chown "$LDAP_USER:$LDAP_GROUP" "$LDAP_DATA_DIR" "$LDAP_CONFIG_DIR" "$LDAP_LOG_DIR" "$LDAPPY_DIR" "$LDAP_CERT_DIR" "$LDAP_RUN_DIR"
+chown "$LDAP_USER:$LDAP_GROUP" "$LDAPPY_BOOTSTRAP_MARKER_DIR"
 
 repair_ownership() {
   echo "[ldappy-entrypoint] Repairing LDAP ownership..."
@@ -269,6 +277,9 @@ export LDAP_CERT_FILE
 export LDAP_KEY_FILE
 export LDAP_CA_FILE
 export LDAP_ENABLE_TLS
+export LDAPPY_SCHEMA_DIR
+export LDAPPY_BOOTSTRAP_LDIF_DIR
+export LDAPPY_BOOTSTRAP_MARKER_DIR
 
 # ---------------------------------------------------------------------------
 # Trap for clean shutdown (Docker stop)

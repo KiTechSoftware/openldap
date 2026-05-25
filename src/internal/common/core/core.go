@@ -111,8 +111,7 @@ func mirrorExternalToApp(version, externalPath, appConfigPath string) (*config.C
 
 	existingCfg, err := config.Load(externalPath)
 	if err != nil {
-		log.Error("Failed to load existing %s config: %v", version, err)
-		return createDefaultAppConfig()
+		return nil, fmt.Errorf("failed to load existing %s config: %w", version, err)
 	}
 
 	if err := config.Save(appConfigPath, existingCfg); err != nil {

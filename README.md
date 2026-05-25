@@ -21,6 +21,7 @@ This design lets you run a single image that can act as:
 * CLI management through `ldappy`
 * Optional `/v1` API protected by bearer token auth
 * Backup and restore commands with explicit destructive confirmation
+* File-based secrets, production config validation, and once-only bootstrap LDIF/schema loading
 * Systemd-free `slapd` runtime for containers
 * LDAP healthcheck using base DSE search
 * Minimal `debian:trixie-slim` runtime image
@@ -66,6 +67,8 @@ Persist these paths:
 /etc/ssl/ldap
 ```
 
-The API is disabled unless `LDAPPY_API_ENABLED=true` and requires `LDAPPY_API_TOKEN` or `LDAPPY_API_TOKEN_FILE`.
+The API is disabled unless `LDAPPY_API_ENABLED=true` and requires `LDAPPY_API_TOKEN` or a token file such as `LDAPPY_API_ADMIN_TOKEN_FILE`.
+
+Use `LDAP_ADMIN_PASSWORD_FILE` for admin credentials and `ldappy config validate` before production-like starts.
 
 See `docs/quickstart.md` and `docs/production-single-node.md` for the v1 operational path.

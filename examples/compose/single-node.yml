@@ -10,6 +10,9 @@ services:
       LDAP_BASE_DN: dc=example,dc=com
       LDAP_ADMIN_PASSWORD_FILE: /run/secrets/ldap_admin_password
       LDAP_ENABLE_TLS: "true"
+      LDAPPY_SCHEMA_DIR: /etc/ldappy/schema.d
+      LDAPPY_BOOTSTRAP_LDIF_DIR: /etc/ldappy/bootstrap.ldif.d
+      LDAPPY_BOOTSTRAP_MARKER_DIR: /etc/ldappy/bootstrap.d
       # LDAPPY_API_ENABLED: "true"  # Uncomment to enable REST API
       # LDAPPY_API_TOKEN_FILE: /run/secrets/ldappy_api_token
     secrets:
@@ -19,6 +22,8 @@ services:
       - ldap-config:/etc/ldap/slapd.d
       - ldappy-config:/etc/ldappy
       - ldap-certs:/etc/ssl/ldap
+      - ./schema.d:/etc/ldappy/schema.d:ro
+      - ./bootstrap.ldif.d:/etc/ldappy/bootstrap.ldif.d:ro
 
 secrets:
   ldap_admin_password:

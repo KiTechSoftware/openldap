@@ -2,7 +2,9 @@ package command
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
+	"os"
 
 	"github.com/kitechsoftware/ldappy/internal/cli/verify"
 	"github.com/kitechsoftware/ldappy/internal/common/core"
@@ -56,9 +58,56 @@ These include service state, configuration validity, schema correctness, and net
 			return nil
 		},
 	}
-	cmd.AddCommand(verifyTLSCmd(ctx))
+	cmd.AddCommand(
+		verifyTLSCmd(ctx),
+		verifySchemaCmd(ctx),
+	)
 
 	return cmd
+}
+
+func verifySchemaCmd(ctx context.Context) *cobra.Command {
+	return &cobra.Command{
+		Use:   "schema",
+		Short: "Verify configured bootstrap schema LDIF files",
+		RunE: func(c *cobra.Command, args []string) error {
+			jsonOutput, _ := c.Root().PersistentFlags().GetBool("json")
+			cfgPath, _ := c.Root().PersistentFlags().GetString("config")
+			log.SetJSONOutput(jsonOutput)
+
+			select {
+			case <-ctx.Done():
+				return ctx.Err()
+			default:
+			}
+
+			cfg, err := core.Load(ctx, cfgPath)
+			if err != nil {
+				return fmt.Errorf("failed to load config: %w", err)
+			}
+			if err := verify.SchemaFiles(ctx, cfg.Bootstrap.SchemaDir); err != nil {
+				if jsonOutput {
+					_ = json.NewEncoder(os.Stdout).Encode(map[string]any{
+						"valid": false,
+						"error": err.Error(),
+					})
+				}
+				return err
+			}
+			if jsonOutput {
+				return json.NewEncoder(os.Stdout).Encode(map[string]any{
+					"valid":      true,
+					"schema_dir": cfg.Bootstrap.SchemaDir,
+				})
+			}
+			if cfg.Bootstrap.SchemaDir == "" {
+				log.SuccessCtx(ctx, "No bootstrap schema directory configured")
+			} else {
+				log.SuccessCtx(ctx, "Schema LDIF files verified in %s", cfg.Bootstrap.SchemaDir)
+			}
+			return nil
+		},
+	}
 }
 
 func verifyTLSCmd(ctx context.Context) *cobra.Command {

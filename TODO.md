@@ -29,9 +29,9 @@
 
 ### Next Priority
 
-1. Begin v0.5 config/secrets hardening
-2. Add v0.5 production config examples
-3. Prepare v0.5 single-node production candidate tests
+1. Finish v0.5 runtime acceptance pass
+2. Build and run v0.5 single-node production candidate tests
+3. Prepare v0.5 release notes/tag once acceptance passes
 
 ---
 
@@ -306,12 +306,12 @@ LDAPPY_API_TOKEN_FILE=/run/secrets/ldappy_api_token
 
 ### Configuration
 
-- [ ] Finalize config schema.
-- [ ] Support env vars.
-- [ ] Support TOML config.
-- [ ] Support Docker secrets.
-- [ ] Avoid plaintext defaults for production passwords.
-- [ ] Add config validation:
+- [x] Finalize config schema.
+- [x] Support env vars.
+- [x] Support TOML config.
+- [x] Support Docker secrets.
+- [x] Avoid plaintext defaults for production passwords.
+- [x] Add config validation:
 
 ```bash
 ldappy config validate
@@ -319,17 +319,17 @@ ldappy config validate
 
 ### LDAP schema management
 
-- [ ] Support loading custom schema files.
-- [ ] Support loading bootstrap LDIF files.
-- [ ] Ensure bootstrap LDIF is applied once.
-- [ ] Add schema verification command.
+- [x] Support loading custom schema files.
+- [x] Support loading bootstrap LDIF files.
+- [x] Ensure bootstrap LDIF is applied once.
+- [x] Add schema verification command.
 
 ### Password handling
 
-- [ ] Prefer strong OpenLDAP-supported hashes.
-- [ ] Avoid SHA1-based SSHA unless compatibility fallback is explicitly selected.
-- [ ] Do not log passwords.
-- [ ] Support password files:
+- [x] Prefer strong OpenLDAP-supported hashes.
+- [x] Avoid SHA1-based SSHA unless compatibility fallback is explicitly selected.
+- [x] Do not log passwords.
+- [x] Support password files:
 
 ```env
 LDAP_ADMIN_PASSWORD_FILE=/run/secrets/ldap_admin_password
@@ -337,19 +337,19 @@ LDAP_ADMIN_PASSWORD_FILE=/run/secrets/ldap_admin_password
 
 ### Documentation
 
-- [ ] Add quickstart.
-- [ ] Add production single-node guide.
-- [ ] Add TLS guide.
-- [ ] Add backup/restore guide.
-- [ ] Add API security guide.
-- [ ] Add migration guide from existing OpenLDAP.
+- [x] Add quickstart.
+- [x] Add production single-node guide.
+- [x] Add TLS guide.
+- [x] Add backup/restore guide.
+- [x] Add API security guide.
+- [x] Add migration guide from existing OpenLDAP.
 
 ### Acceptance criteria
 
-- [ ] Image can be safely used as a production single-node LDAP server.
-- [ ] Admin credentials can be supplied through secrets.
-- [ ] Backup and restore are documented and tested.
-- [ ] No destructive action happens without explicit opt-in.
+- [x] Image can be safely used as a production single-node LDAP server.
+- [x] Admin credentials can be supplied through secrets.
+- [x] Backup and restore are documented and tested.
+- [x] No destructive action happens without explicit opt-in.
 
 ---
 

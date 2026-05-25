@@ -9,7 +9,7 @@ services:
     # Avoid `container_name` for better compatibility with Podman Compose
     build:
       context: .
-      dockerfile: Dockerfile
+      dockerfile: docker/Dockerfile
     # Optional: set an image name if you want to tag the built image
     # image: kitechsoftware/openldap:podman
 
@@ -38,16 +38,27 @@ services:
       LDAP_KEY_FILE: ${LDAP_KEY_FILE:-/etc/ssl/ldap/server.key}
       LDAP_CA_FILE: ${LDAP_CA_FILE}
 
+      # Once-only schema/bootstrap LDIF
+      LDAPPY_SCHEMA_DIR: /etc/ldappy/schema.d
+      LDAPPY_BOOTSTRAP_LDIF_DIR: /etc/ldappy/bootstrap.ldif.d
+      LDAPPY_BOOTSTRAP_MARKER_DIR: /etc/ldappy/bootstrap.d
+
     volumes:
       - ./ldappy/config:/etc/ldappy:Z
       - ./ldappy/logs:/var/log/ldappy:Z
       - ./ldappy/data:/var/lib/ldap:Z
+      - ./ldappy/slapd.d:/etc/ldap/slapd.d:Z
+      - ./ldappy/certs:/etc/ssl/ldap:Z
       - ./ldappy/ldif:/ldif:Z
+      - ./ldappy/schema.d:/etc/ldappy/schema.d:ro,Z
+      - ./ldappy/bootstrap.ldif.d:/etc/ldappy/bootstrap.ldif.d:ro,Z
+      - ./ldappy/bootstrap-markers:/etc/ldappy/bootstrap.d:Z
       - ./ldappy/supervisor:/etc/supervisor/conf.d/:Z
 
     ports:
-      - "8080:5081"
+      - "8080:8080"
       - "389:389"
+      - "636:636"
 
     # Podman Compose generally supports `restart`, but if you run containers
     # directly with `podman run` the equivalent is `--restart` / restart_policy.

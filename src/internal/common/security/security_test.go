@@ -2,6 +2,7 @@ package security
 
 import (
 	"context"
+	"os/exec"
 	"strings"
 	"testing"
 	"time"
@@ -30,6 +31,12 @@ func TestHashPasswordContext_Default(t *testing.T) {
 	defer cancel()
 
 	hash, err := HashPasswordContext(ctx, "supersecret")
+	if _, lookErr := exec.LookPath("slappasswd"); lookErr != nil {
+		if err == nil {
+			t.Fatalf("expected missing slappasswd to fail without SSHA compatibility fallback")
+		}
+		return
+	}
 	if err != nil {
 		t.Fatalf("HashPasswordContext failed: %v", err)
 	}
@@ -48,12 +55,31 @@ func TestHashPasswordContext_SHA512Fallback(t *testing.T) {
 	defer cancel()
 
 	hash, err := HashPasswordContext(ctx, "secretpass")
+	if _, lookErr := exec.LookPath("slappasswd"); lookErr != nil {
+		if err == nil {
+			t.Fatalf("expected missing slappasswd to fail without SSHA compatibility fallback")
+		}
+		return
+	}
 	if err != nil {
 		t.Fatalf("HashPasswordContext failed: %v", err)
 	}
 
-	if !strings.HasPrefix(hash, "{SHA512}") && !strings.HasPrefix(hash, "{SSHA}") {
-		t.Errorf("expected {SHA512} or {SSHA} prefix, got: %s", hash)
+	if !strings.HasPrefix(hash, "{CRYPT}") && !strings.HasPrefix(hash, "{SHA512}") {
+		t.Errorf("expected {CRYPT} or {SHA512} prefix, got: %s", hash)
+	}
+}
+
+func TestHashPasswordWithPolicyAllowsSSHAFallback(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+
+	hash, err := HashPasswordWithPolicy(ctx, "legacy-pass", "{SSHA}", true)
+	if err != nil {
+		t.Fatalf("HashPasswordWithPolicy failed: %v", err)
+	}
+	if !strings.HasPrefix(hash, "{SSHA}") {
+		t.Errorf("expected {SSHA} prefix, got: %s", hash)
 	}
 }
 

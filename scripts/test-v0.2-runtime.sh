@@ -88,6 +88,18 @@ wait_for_bind() {
   return 1
 }
 
+wait_for_tls_config() {
+  name="$1"
+  for i in {1..60}; do
+    if "$CONTAINER_ENGINE" exec "$name" ldapsearch -Y EXTERNAL -H ldapi:/// -b cn=config -LLL \
+      olcTLSCertificateFile olcTLSCertificateKeyFile olcTLSProtocolMin olcTLSCipherSuite 2>/dev/null | grep 'olcTLSProtocolMin: 3.3' >/dev/null; then
+      return 0
+    fi
+    sleep 1
+  done
+  return 1
+}
+
 run_container() {
   name="$1"
   dir="$2"
@@ -124,8 +136,7 @@ assert_generated_runtime() {
 
   "$CONTAINER_ENGINE" exec "$name" ps -eo user,comm,args | grep -E '^openldap +slapd ' >/dev/null
   "$CONTAINER_ENGINE" exec "$name" stat -c '%U:%G %a %n' /etc/ssl/ldap/server.key | grep 'openldap:openldap 600' >/dev/null
-  "$CONTAINER_ENGINE" exec "$name" ldapsearch -Y EXTERNAL -H ldapi:/// -b cn=config -LLL \
-    olcTLSCertificateFile olcTLSCertificateKeyFile olcTLSProtocolMin olcTLSCipherSuite | grep 'olcTLSProtocolMin: 3.3' >/dev/null
+  wait_for_tls_config "$name"
 
   "$CONTAINER_ENGINE" exec "$name" /usr/local/bin/healthcheck.sh basic >/dev/null
   "$CONTAINER_ENGINE" exec -e LDAP_ADMIN_PASSWORD="$LDAP_ADMIN_PASSWORD" "$name" /usr/local/bin/healthcheck.sh auth >/dev/null

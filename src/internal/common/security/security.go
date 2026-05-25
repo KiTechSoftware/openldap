@@ -30,33 +30,56 @@ func HashPassword(pass string) (string, error) {
 }
 
 // HashPasswordContext hashes the password using OpenLDAP’s slappasswd command.
-// Preferred scheme: {SHA512}, fallback: {SSHA}.
+// Preferred scheme: {CRYPT} with SHA-512 crypt salt, with legacy {SSHA} only
+// when explicitly allowed.
 // This function only produces hashes that OpenLDAP can natively verify.
 func HashPasswordContext(ctx context.Context, pass string) (string, error) {
+	return HashPasswordWithPolicy(ctx, pass, "{CRYPT}", false)
+}
+
+func HashPasswordWithPolicy(ctx context.Context, pass, preferredScheme string, allowSSHAFallback bool) (string, error) {
 	if pass == "" {
 		return "", fmt.Errorf("password cannot be empty")
 	}
+	if preferredScheme == "" {
+		preferredScheme = "{CRYPT}"
+	}
+	if preferredScheme == "{SSHA}" && !allowSSHAFallback {
+		return "", fmt.Errorf("{SSHA} requires explicit compatibility opt-in")
+	}
 
-	// Check if slappasswd exists
 	if _, err := shell.CommandContext(ctx, "which", "slappasswd"); err != nil {
-		// No slappasswd — fallback to {SSHA}
+		if allowSSHAFallback {
+			return hashPasswordSSHA(pass), nil
+		}
+		return "", fmt.Errorf("slappasswd is required for %s password hashing", preferredScheme)
+	}
+
+	schemes := []string{preferredScheme}
+	if preferredScheme != "{SHA512}" {
+		schemes = append(schemes, "{SHA512}")
+	}
+	if allowSSHAFallback {
+		schemes = append(schemes, "{SSHA}")
+	}
+
+	for _, scheme := range schemes {
+		args := []string{"-h", scheme, "-s", pass}
+		if scheme == "{CRYPT}" {
+			args = []string{"-c", "$6$%.16s", "-s", pass}
+		} else if scheme == "{SSHA512}" || scheme == "{SHA512}" {
+			args = append([]string{"-o", "module-load=pw-sha2"}, args...)
+		}
+		out, err := shell.CommandContext(ctx, "slappasswd", args...)
+		if err == nil && strings.HasPrefix(strings.TrimSpace(out), scheme) {
+			return strings.TrimSpace(out), nil
+		}
+	}
+
+	if allowSSHAFallback {
 		return hashPasswordSSHA(pass), nil
 	}
-
-	// Try SHA512 first
-	out, err := shell.CommandContext(ctx, "slappasswd", "-h", "{SHA512}", "-s", pass)
-	if err == nil && strings.HasPrefix(strings.TrimSpace(out), "{SHA512}") {
-		return strings.TrimSpace(out), nil
-	}
-
-	// Fallback to SSHA if SHA512 unsupported or failed
-	out, err = shell.CommandContext(ctx, "slappasswd", "-h", "{SSHA}", "-s", pass)
-	if err == nil && strings.HasPrefix(strings.TrimSpace(out), "{SSHA}") {
-		return strings.TrimSpace(out), nil
-	}
-
-	// Final fallback — local {SSHA} implementation
-	return hashPasswordSSHA(pass), nil
+	return "", fmt.Errorf("failed to hash password with OpenLDAP-supported schemes %s", strings.Join(schemes, ", "))
 }
 
 // hashPasswordSSHA provides a pure-Go {SSHA} fallback.

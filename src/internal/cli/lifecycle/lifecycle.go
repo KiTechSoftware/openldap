@@ -2,8 +2,13 @@ package lifecycle
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"fmt"
 	"os"
+	"path/filepath"
+	"regexp"
+	"sort"
 	"strings"
 	"time"
 
@@ -198,10 +203,10 @@ func Init(ctx context.Context, cfg *config.Config, jsonOutput bool, force bool) 
 		log.WarnCtx(ctx, "Generated random LDAP admin password and saved it to the ldappy config; use --print-credentials only in trusted terminals.")
 	}
 
-	// 2. Hash admin password (SHA512 → SSHA fallback)
+	// 2. Hash admin password using the configured OpenLDAP-compatible policy.
 	hashedPassword := cfg.LDAP.AdminPassword
 	if cfg.Modules.PasswordHashing {
-		h, err := security.HashPasswordContext(ctx, cfg.LDAP.AdminPassword)
+		h, err := security.HashPasswordWithPolicy(ctx, cfg.LDAP.AdminPassword, cfg.LDAP.PasswordHash, cfg.LDAP.AllowSSHAFallback)
 		if err != nil {
 			return report.Fail("failed to hash admin password", err)
 		}
@@ -224,6 +229,17 @@ slapd slapd/no_configuration boolean false
 	if err := runStep(ctx, "dpkg-reconfigure slapd",
 		"bash", "-c", "DEBIAN_FRONTEND=noninteractive dpkg-reconfigure slapd"); err != nil {
 		return report.Fail("slapd reconfiguration failed", err)
+	}
+
+	reloadReport := Service(ctx, "restart", false, true, false)
+	if !reloadReport.Success {
+		return reloadReport
+	}
+
+	if cfg.Modules.PasswordHashing {
+		if err := ensurePasswordHashScheme(ctx, cfg.LDAP.PasswordHash); err != nil {
+			return report.Fail("failed to configure OpenLDAP password hash module", err)
+		}
 	}
 
 	// 4. Inject admin hash into both config & data DB
@@ -265,6 +281,10 @@ userPassword: %s
 	lifecycleEchoToContext(ctx, "bash", adminLDIF, "-c",
 		"ldapadd -Y EXTERNAL -H ldapi:/// >/dev/null 2>&1 || true")
 
+	if err := applyBootstrap(ctx, cfg); err != nil {
+		return report.Fail("bootstrap schema/LDIF failed", err)
+	}
+
 	// restart slapd to apply changes
 	serviceReport := Service(ctx, "restart", false, false, false)
 	if !serviceReport.Success {
@@ -276,11 +296,18 @@ userPassword: %s
 	}
 
 	// 7. Verify admin credentials actually work
+	passwordFile, cleanup, err := writeSecretTempFile(cfg.LDAP.AdminPassword)
+	if err != nil {
+		return report.Fail("admin bind verification failed", err)
+	}
+	defer cleanup()
 	verifyCmd := fmt.Sprintf(
-		"ldapwhoami -x -D 'cn=%s,%s' -w '%s' >/dev/null 2>&1",
-		cfg.LDAP.AdminUser, cfg.LDAP.BaseDN, cfg.LDAP.AdminPassword,
+		"ldapwhoami -x -D 'cn=%s,%s' -y '%s' >/dev/null 2>&1",
+		cfg.LDAP.AdminUser, cfg.LDAP.BaseDN, passwordFile,
 	)
-	if err := lifecycleRunContext(ctx, "bash", "-c", verifyCmd); err != nil {
+	if err := retry(ctx, 30, time.Second, func() error {
+		return lifecycleRunContext(ctx, "bash", "-c", verifyCmd)
+	}); err != nil {
 		return report.Fail("admin bind verification failed", fmt.Errorf("ldapwhoami failed with provided credentials"))
 	}
 
@@ -289,6 +316,134 @@ userPassword: %s
 	report.SuccessMsg("OpenLDAP initialized successfully")
 	report.SetDuration(start)
 	return report
+}
+
+func applyBootstrap(ctx context.Context, cfg *config.Config) error {
+	if cfg.Bootstrap.SchemaDir == "" && cfg.Bootstrap.LDIFDir == "" {
+		return nil
+	}
+	if cfg.Bootstrap.MarkerDir == "" {
+		cfg.Bootstrap.MarkerDir = filepath.Join(config.ConfigDir(), "bootstrap.d")
+	}
+	if err := os.MkdirAll(cfg.Bootstrap.MarkerDir, 0o755); err != nil {
+		return fmt.Errorf("failed to create bootstrap marker dir: %w", err)
+	}
+	if cfg.Bootstrap.SchemaDir != "" {
+		if err := applyBootstrapDir(ctx, cfg.Bootstrap.SchemaDir, cfg.Bootstrap.MarkerDir, "schema", func(path string) error {
+			return lifecycleRunContext(ctx, "ldapadd", "-Y", "EXTERNAL", "-H", "ldapi:///", "-f", path)
+		}); err != nil {
+			return err
+		}
+	}
+	if cfg.Bootstrap.LDIFDir != "" {
+		passwordFile, cleanup, err := writeSecretTempFile(cfg.LDAP.AdminPassword)
+		if err != nil {
+			return err
+		}
+		defer cleanup()
+		adminDN := fmt.Sprintf("cn=%s,%s", cfg.LDAP.AdminUser, cfg.LDAP.BaseDN)
+		if err := applyBootstrapDir(ctx, cfg.Bootstrap.LDIFDir, cfg.Bootstrap.MarkerDir, "ldif", func(path string) error {
+			return lifecycleRunContext(ctx, "ldapadd", "-x", "-D", adminDN, "-y", passwordFile, "-f", path)
+		}); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func applyBootstrapDir(ctx context.Context, dir, markerDir, kind string, apply func(path string) error) error {
+	files, err := filepath.Glob(filepath.Join(dir, "*.ldif"))
+	if err != nil {
+		return fmt.Errorf("failed to list %s files: %w", kind, err)
+	}
+	sort.Strings(files)
+	for _, file := range files {
+		marker, err := bootstrapMarkerPath(markerDir, kind, file)
+		if err != nil {
+			return err
+		}
+		if _, err := os.Stat(marker); err == nil {
+			log.InfoCtx(ctx, "Skipping already applied %s bootstrap file: %s", kind, file)
+			continue
+		}
+		log.InfoCtx(ctx, "Applying %s bootstrap file: %s", kind, file)
+		if err := apply(file); err != nil {
+			return fmt.Errorf("failed to apply %s bootstrap file %s: %w", kind, file, err)
+		}
+		if err := os.WriteFile(marker, []byte(time.Now().UTC().Format(time.RFC3339)+"\n"), 0o644); err != nil {
+			return fmt.Errorf("failed to write bootstrap marker: %w", err)
+		}
+	}
+	return nil
+}
+
+var markerUnsafe = regexp.MustCompile(`[^A-Za-z0-9._-]+`)
+
+func bootstrapMarkerPath(markerDir, kind, file string) (string, error) {
+	data, err := os.ReadFile(file)
+	if err != nil {
+		return "", err
+	}
+	sum := sha256.Sum256(data)
+	name := markerUnsafe.ReplaceAllString(filepath.Base(file), "_")
+	return filepath.Join(markerDir, fmt.Sprintf("%s-%s-%s.applied", kind, name, hex.EncodeToString(sum[:])[:16])), nil
+}
+
+func writeSecretTempFile(secret string) (string, func(), error) {
+	f, err := os.CreateTemp("", "ldappy-secret-*")
+	if err != nil {
+		return "", nil, err
+	}
+	path := f.Name()
+	cleanup := func() { _ = os.Remove(path) }
+	if err := os.Chmod(path, 0o600); err != nil {
+		_ = f.Close()
+		cleanup()
+		return "", nil, err
+	}
+	if _, err := f.WriteString(secret); err != nil {
+		_ = f.Close()
+		cleanup()
+		return "", nil, err
+	}
+	if err := f.Close(); err != nil {
+		cleanup()
+		return "", nil, err
+	}
+	return path, cleanup, nil
+}
+
+func ensurePasswordHashScheme(ctx context.Context, scheme string) error {
+	if scheme != "{SSHA512}" && scheme != "{SHA512}" {
+		return nil
+	}
+	loadLDIF := `
+dn: cn=module{0},cn=config
+changetype: modify
+add: olcModuleLoad
+olcModuleLoad: pw-sha2.la
+`
+	_ = lifecycleEchoToContext(ctx, "bash", loadLDIF, "-c",
+		"ldapmodify -Q -Y EXTERNAL -H ldapi:/// >/dev/null 2>&1 || true")
+
+	return nil
+}
+
+func retry(ctx context.Context, attempts int, delay time.Duration, fn func() error) error {
+	var lastErr error
+	for i := 0; i < attempts; i++ {
+		if err := fn(); err != nil {
+			lastErr = err
+			select {
+			case <-ctx.Done():
+				return ctx.Err()
+			case <-time.After(delay):
+			}
+			continue
+		}
+		return nil
+	}
+	return lastErr
 }
 
 // ---------- Reporting Helpers ----------
@@ -356,7 +511,7 @@ func dirExists(path string) bool {
 }
 
 func configurePasswordHashing(ctx context.Context, report *LifecycleReport) error {
-	log.InfoCtx(ctx, "Configuring OpenLDAP password hashing (SHA512 preferred)...")
+	log.InfoCtx(ctx, "Configuring OpenLDAP password hashing (SHA-512 crypt preferred)...")
 
 	// Try to load the pw-sha2 module (safe if already loaded)
 	loadLDIF := `
@@ -368,15 +523,10 @@ olcModuleLoad: pw-sha2.la
 	_ = lifecycleEchoToContext(ctx, "bash", loadLDIF, "-c",
 		"ldapmodify -Q -Y EXTERNAL -H ldapi:/// >/dev/null 2>&1 || true")
 
-	// Decide on the hashing scheme
-	scheme := "{SHA512}"
-	if _, err := os.Stat("/usr/lib/ldap/pw-sha2.so"); err != nil {
-		log.WarnCtx(ctx, "pw-sha2 not found — falling back to {SSHA}")
-		scheme = "{SSHA}"
-	}
+	scheme := "{CRYPT}"
 
 	setLDIF := fmt.Sprintf(`
-dn: cn=config
+	dn: olcDatabase={-1}frontend,cn=config
 changetype: modify
 replace: olcPasswordHash
 olcPasswordHash: %s

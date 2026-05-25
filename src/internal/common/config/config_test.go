@@ -48,6 +48,39 @@ func TestSecretFileOverrides(t *testing.T) {
 	assert.NoError(t, cfg.Validate())
 }
 
+func TestBootstrapEnvOverridesAndValidation(t *testing.T) {
+	schemaDir := t.TempDir()
+	ldifDir := t.TempDir()
+	markerDir := filepath.Join(t.TempDir(), "markers")
+
+	os.Setenv("LDAPPY_SCHEMA_DIR", schemaDir)
+	os.Setenv("LDAPPY_BOOTSTRAP_LDIF_DIR", ldifDir)
+	os.Setenv("LDAPPY_BOOTSTRAP_MARKER_DIR", markerDir)
+	defer os.Unsetenv("LDAPPY_SCHEMA_DIR")
+	defer os.Unsetenv("LDAPPY_BOOTSTRAP_LDIF_DIR")
+	defer os.Unsetenv("LDAPPY_BOOTSTRAP_MARKER_DIR")
+
+	cfg := Default()
+	cfg.envOverride()
+
+	assert.Equal(t, schemaDir, cfg.Bootstrap.SchemaDir)
+	assert.Equal(t, ldifDir, cfg.Bootstrap.LDIFDir)
+	assert.Equal(t, markerDir, cfg.Bootstrap.MarkerDir)
+	assert.NoError(t, cfg.Validate())
+}
+
+func TestValidatePasswordHashPolicy(t *testing.T) {
+	cfg := Default()
+	assert.Equal(t, "{CRYPT}", cfg.LDAP.PasswordHash)
+	assert.NoError(t, cfg.Validate())
+
+	cfg.LDAP.PasswordHash = "{SSHA}"
+	assert.ErrorContains(t, cfg.Validate(), "allow_ssha_fallback")
+
+	cfg.LDAP.AllowSSHAFallback = true
+	assert.NoError(t, cfg.Validate())
+}
+
 func TestSaveAndLoad(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "config.toml")

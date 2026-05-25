@@ -168,11 +168,34 @@ func containerStop(ctx context.Context, report *LifecycleReport) {
 	pidFile := "/run/slapd/slapd.pid"
 	if fileExists(pidFile) {
 		if err := lifecycleRunContext(ctx, "bash", "-c", "kill -TERM $(cat "+pidFile+")"); err == nil {
+			if err := waitForSlapdStop(ctx, pidFile, 10*time.Second); err != nil {
+				report.Fail("failed waiting for slapd to stop", err)
+				return
+			}
 			report.SuccessMsg("slapd stopped successfully (pidfile)")
 			return
 		}
 	}
 	report.Fail("failed to stop slapd manually: /run/slapd/slapd.pid not found or invalid", nil)
+}
+
+func waitForSlapdStop(ctx context.Context, pidFile string, timeout time.Duration) error {
+	deadline := time.Now().Add(timeout)
+	for time.Now().Before(deadline) {
+		if !fileExists(pidFile) {
+			return nil
+		}
+		if err := lifecycleRunContext(ctx, "bash", "-c", "kill -0 $(cat "+pidFile+") >/dev/null 2>&1"); err != nil {
+			_ = os.Remove(pidFile)
+			return nil
+		}
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(100 * time.Millisecond):
+		}
+	}
+	return fmt.Errorf("timed out waiting for slapd pidfile %s to exit", pidFile)
 }
 
 func containerRestart(ctx context.Context, report *LifecycleReport) {

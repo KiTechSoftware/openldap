@@ -4,7 +4,10 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"os"
 	"os/exec"
+	"path/filepath"
+	"sort"
 	"strings"
 	"sync"
 	"time"
@@ -140,6 +143,32 @@ func TlsEnabled(ctx context.Context) error {
 	}
 	if !strings.Contains(string(out), "subject=") {
 		return fmt.Errorf("no valid certificate presented on port 636")
+	}
+	return nil
+}
+
+// SchemaFiles verifies configured bootstrap schema LDIF files can be read and
+// accepted by OpenLDAP's LDIF parser in no-op mode.
+func SchemaFiles(ctx context.Context, schemaDir string) error {
+	if schemaDir == "" {
+		return nil
+	}
+	info, err := os.Stat(schemaDir)
+	if err != nil {
+		return fmt.Errorf("schema directory is not accessible: %w", err)
+	}
+	if !info.IsDir() {
+		return fmt.Errorf("schema path is not a directory: %s", schemaDir)
+	}
+	files, err := filepath.Glob(filepath.Join(schemaDir, "*.ldif"))
+	if err != nil {
+		return fmt.Errorf("failed to list schema LDIF files: %w", err)
+	}
+	sort.Strings(files)
+	for _, file := range files {
+		if err := shell.RunContext(ctx, "ldapmodify", "-n", "-Y", "EXTERNAL", "-H", "ldapi:///", "-f", file); err != nil {
+			return fmt.Errorf("schema LDIF failed validation (%s): %w", file, err)
+		}
 	}
 	return nil
 }

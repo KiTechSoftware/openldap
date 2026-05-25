@@ -4,7 +4,7 @@ services:
     # image: kitechsoftware/openldap:latest
     build:
       context: .
-      dockerfile: Dockerfile
+      dockerfile: docker/Dockerfile
 
     environment:
       TZ: UTC
@@ -31,15 +31,26 @@ services:
       LDAP_KEY_FILE: ${LDAP_KEY_FILE:-/etc/ssl/ldap/server.key}
       LDAP_CA_FILE: ${LDAP_CA_FILE}
 
+      # Once-only schema/bootstrap LDIF
+      LDAPPY_SCHEMA_DIR: /etc/ldappy/schema.d
+      LDAPPY_BOOTSTRAP_LDIF_DIR: /etc/ldappy/bootstrap.ldif.d
+      LDAPPY_BOOTSTRAP_MARKER_DIR: /etc/ldappy/bootstrap.d
+
     volumes:
       - ./ldappy/config:/etc/ldappy
       - ./ldappy/logs:/var/log/ldappy
       - ./ldappy/data:/var/lib/ldap
+      - ./ldappy/slapd.d:/etc/ldap/slapd.d
+      - ./ldappy/certs:/etc/ssl/ldap
       - ./ldappy/ldif:/ldif
+      - ./ldappy/schema.d:/etc/ldappy/schema.d:ro
+      - ./ldappy/bootstrap.ldif.d:/etc/ldappy/bootstrap.ldif.d:ro
+      - ./ldappy/bootstrap-markers:/etc/ldappy/bootstrap.d
       - ./ldappy/supervisor:/etc/supervisor/conf.d/
 
     ports:
-      - "8080:5081"
+      - "8080:8080"
       - "389:389"
+      - "636:636"
 
     restart: unless-stopped

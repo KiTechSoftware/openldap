@@ -41,3 +41,20 @@ ldappy restore --file /var/backups/ldappy/ldap-data-backup.ldif --yes
 ldappy replication plan
 ldappy doctor
 ```
+
+## v0.5 Production Config
+
+Validate a production-style config before starting the container:
+
+```bash
+ldappy config validate --config examples/config/production-single-node.toml
+```
+
+For first-boot schema or data seeding, mount sorted `.ldif` files into:
+
+```text
+/etc/ldappy/schema.d
+/etc/ldappy/bootstrap.ldif.d
+```
+
+ldappy records applied files in `/etc/ldappy/bootstrap.d` and skips them on restart.

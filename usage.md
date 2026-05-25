@@ -163,14 +163,25 @@ docker compose up -d
 
 ### Required Volumes
 
-The container maintains state in four directories. **Mount these persistently** for production:
+The container maintains state in multiple directories. **Mount these persistently** for production:
 
-| Path                | Purpose                           | Mount To                    |
-|---------------------|-----------------------------------|-----------------------------|
-| `/var/lib/ldap`     | LDAP database and indexes         | `/var/lib/ldap-data`        |
-| `/etc/ldap/slapd.d` | OpenLDAP cn=config configuration  | `/var/lib/ldap-config`      |
-| `/etc/ldappy`       | ldappy CLI & API configuration    | `/etc/ldappy`               |
-| `/etc/ssl/ldap`     | TLS certificates and keys         | `/etc/ssl/ldap` or `/certs` |
+| Path                | Purpose                           | Mount To                    | Type |
+|---------------------|-----------------------------------|-----------------------------|----------|
+| `/var/lib/ldap`     | LDAP database and indexes         | `/var/lib/ldap-data`        | Read-Write |
+| `/etc/ldap/slapd.d` | OpenLDAP cn=config configuration  | `/var/lib/ldap-config`      | Read-Write |
+| `/etc/ldappy`       | ldappy CLI & API configuration    | `/etc/ldappy`               | Read-Write |
+| `/etc/ssl/ldap`     | TLS certificates and keys         | `/etc/ssl/ldap` or `/certs` | Read-Write |
+| `/var/log/ldappy`   | ldappy API & CLI logs             | `/var/log/ldappy` (optional)| Read-Write |
+
+### Optional Volumes (Bootstrap System)
+
+For one-time initialization of LDAP schema and data:
+
+| Path                           | Purpose                              | Type      |
+|--------------------------------|--------------------------------------|----------|
+| `/etc/ldappy/schema.d`         | Custom LDAP schema definitions       | Read-Only |
+| `/etc/ldappy/bootstrap.ldif.d` | Initial LDIF data to load once      | Read-Only |
+| `/etc/ldappy/bootstrap.d`      | Markers tracking bootstrap completion| Read-Write|
 
 **Without persistent volumes, LDAP data is lost on container restart.**
 
@@ -454,11 +465,11 @@ Complete inventory of all environment variables consumed by the container. Only 
 | `LDAP_CA_FILE` | Empty | No | Path to CA certificate file (optional, for client verification) | [entrypoint.sh](docker/entrypoint.sh#L25), [config.go](src/internal/common/config/config.go#L286) |
 | `LDAP_TLS_CA_FILE` | Empty | No | Fallback/alternate name for `LDAP_CA_FILE` | [entrypoint.sh](docker/entrypoint.sh#L25), [config.go](src/internal/common/config/config.go#L287) |
 | `LDAP_TLS` | `false` | No | Enable TLS module in configuration (separate from `LDAP_ENABLE_TLS`) | [config.go](src/internal/common/config/config.go#L268) |
-| `LDAP_TLS_METHOD` | `openssl` | No | TLS certificate generation method (`openssl` or `letsencrypt`) | [config.go](src/internal/common/config/config.go#L271) |
-| `LDAP_TLS_CERT_DAYS` | `365` | No | Number of days for self-signed certificate validity | [config.go](src/internal/common/config/config.go#L273) |
-| `LDAP_TLS_DOMAIN` | Value of `LDAP_DOMAIN` | No | Domain name for certificate CN and SANs | [config.go](src/internal/common/config/config.go#L275) |
-| `LDAP_TLS_CERT_FILE` | Empty | No | Alternate path to TLS certificate (config file only) | [config.go](src/internal/common/config/config.go#L277) |
-| `LDAP_TLS_KEY_FILE` | Empty | No | Alternate path to TLS private key (config file only) | [config.go](src/internal/common/config/config.go#L279) |
+| `LDAP_TLS_METHOD` | `openssl` | No | TLS certificate generation method: `openssl` (self-signed) or `letsencrypt` (ACME). Default uses OpenSSL. | [config.go](src/internal/common/config/config.go#L271) |
+| `LDAP_TLS_CERT_DAYS` | `365` | No | Number of days for self-signed certificate validity (when using `openssl` method) | [config.go](src/internal/common/config/config.go#L273) |
+| `LDAP_TLS_DOMAIN` | Value of `LDAP_DOMAIN` | No | Domain name for certificate Common Name (CN) and Subject Alternative Names (SANs). Used by both `openssl` and `letsencrypt` methods. | [config.go](src/internal/common/config/config.go#L275) |
+| `LDAP_TLS_CERT_FILE` | Empty | No | Alternate path to TLS certificate. If set, overrides `LDAP_CERT_FILE`. | [config.go](src/internal/common/config/config.go#L277) |
+| `LDAP_TLS_KEY_FILE` | Empty | No | Alternate path to TLS private key. If set, overrides `LDAP_KEY_FILE`. | [config.go](src/internal/common/config/config.go#L279) |
 
 ### Initialization & Container Lifecycle
 
@@ -472,17 +483,89 @@ Complete inventory of all environment variables consumed by the container. Only 
 
 ### API Server Configuration
 
+#### Basic API Setup
+
 | Variable | Default | Required? | Description | Source |
 |----------|---------|-----------|-------------|--------|
 | `LDAPPY_API_ENABLED` | `false` | No | Enable REST API server. If `false`, API process sleeps indefinitely. | [supervisord.template](docker/supervisord.template#L36), [config.go](src/internal/common/config/config.go#L296) |
-| `LDAPPY_API_HOST` | `127.0.0.1` | No | IP address API binds to (use `0.0.0.0` to accept external connections) | [config.go](src/internal/common/config/config.go#L298) |
+| `LDAPPY_API_HOST` | `127.0.0.1` | No | IP address API binds to (use `0.0.0.0` to accept external connections). Default restricts to localhost. | [config.go](src/internal/common/config/config.go#L298) |
 | `LDAPPY_API_PORT` | `8080` | No | TCP port API listens on | [config.go](src/internal/common/config/config.go#L300) |
-| `LDAPPY_API_TOKEN` | Empty | Yes (if API enabled) | Bearer token for API authentication (plain text; use `LDAPPY_API_TOKEN_FILE` for production) | [config.go](src/internal/common/config/config.go#L301) |
-| `LDAPPY_API_TOKEN_FILE` | Empty | Yes (if API enabled) | Path to file containing bearer token (preferred over `LDAPPY_API_TOKEN`) | [config.go](src/internal/common/config/config.go#L302) |
+
+#### API Authentication (Token-Based)
+
+**Option 1: Single Bearer Token (Simple)**
+
+| Variable | Default | Required? | Description | Source |
+|----------|---------|-----------|-------------|--------|
+| `LDAPPY_API_TOKEN` | Empty | Yes (if API enabled) | Bearer token for all API requests (plain text; use `LDAPPY_API_TOKEN_FILE` for production). Grants full access. | [config.go](src/internal/common/config/config.go#L301) |
+| `LDAPPY_API_TOKEN_FILE` | Empty | Yes (if API enabled) | Path to file containing bearer token (preferred over `LDAPPY_API_TOKEN`). Token should be on first line only. | [config.go](src/internal/common/config/config.go#L302) |
+
+**Option 2: Role-Based Tokens (Granular Access)**
+
+Instead of a single token, use these for fine-grained access control:
+
+| Variable | Default | Required? | Description | Source |
+|----------|---------|-----------|-------------|--------|
+| `LDAPPY_API_READ_TOKEN` | Empty | Conditional | Bearer token for read-only API operations (search, status) | [config.go](src/internal/common/config/config.go#L358) |
+| `LDAPPY_API_READ_TOKEN_FILE` | Empty | Conditional | Path to file containing read-only token | [config.go](src/internal/common/config/config.go#L359) |
+| `LDAPPY_API_WRITE_TOKEN` | Empty | Conditional | Bearer token for write operations (add, modify, delete users) | [config.go](src/internal/common/config/config.go#L361) |
+| `LDAPPY_API_WRITE_TOKEN_FILE` | Empty | Conditional | Path to file containing write token | [config.go](src/internal/common/config/config.go#L362) |
+| `LDAPPY_API_ADMIN_TOKEN` | Empty | Conditional | Bearer token with full administrative access | [config.go](src/internal/common/config/config.go#L364) |
+| `LDAPPY_API_ADMIN_TOKEN_FILE` | Empty | Conditional | Path to file containing admin token | [config.go](src/internal/common/config/config.go#L365) |
+
+**Note:** API requires at least ONE token type (either `LDAPPY_API_TOKEN` or one/more of the role-based tokens).
+
+#### API Security (mTLS)
+
+| Variable | Default | Required? | Description | Source |
+|----------|---------|-----------|-------------|--------|
+| `LDAPPY_API_REQUIRE_MTLS` | `false` | No | Require mutual TLS (mTLS) for all API connections. Set to `true` for production with client certificates. | [config.go](src/internal/common/config/config.go#L352) |
+| `LDAPPY_API_TLS_CERT_FILE` | Empty | Conditional | Path to API server TLS certificate file (required if mTLS or TLS enabled) | [config.go](src/internal/common/config/config.go#L346) |
+| `LDAPPY_API_TLS_KEY_FILE` | Empty | Conditional | Path to API server TLS private key file (required if mTLS or TLS enabled) | [config.go](src/internal/common/config/config.go#L348) |
+| `LDAPPY_API_CLIENT_CA_FILE` | Empty | Conditional | Path to CA certificate for validating client certificates (required if `LDAPPY_API_REQUIRE_MTLS=true`) | [config.go](src/internal/common/config/config.go#L350) |
+
+#### API Request Limits
+
+| Variable | Default | Required? | Description | Source |
+|----------|---------|-----------|-------------|--------|
 | `LDAPPY_API_REQUEST_TIMEOUT_MS` | `5000` | No | HTTP request timeout in milliseconds | [config.go](src/internal/common/config/config.go#L305) |
 | `LDAPPY_API_MAX_BODY_BYTES` | `1048576` (1 MB) | No | Maximum HTTP request body size in bytes | [config.go](src/internal/common/config/config.go#L307) |
-| `LDAPPY_API_MAX_SEARCH_RESULTS` | `1000` | No | Maximum number of LDAP search results returned by API | [config.go](src/internal/common/config/config.go#L309) |
-| `LDAPPY_API_MAX_FILTER_LENGTH` | `1024` | No | Maximum LDAP filter string length accepted by API | [config.go](src/internal/common/config/config.go#L311) |
+| `LDAPPY_API_MAX_SEARCH_RESULTS` | `1000` | No | Maximum number of LDAP search results returned by single API query | [config.go](src/internal/common/config/config.go#L309) |
+| `LDAPPY_API_MAX_FILTER_LENGTH` | `1024` | No | Maximum LDAP filter string length accepted by API (prevents DoS attacks) | [config.go](src/internal/common/config/config.go#L311) |
+
+### Bootstrap System Configuration
+
+Enable one-time seeding of LDAP schema and initial data without re-initialization on container restart.
+
+| Variable | Default | Required? | Description | Source |
+|----------|---------|-----------|-------------|--------|
+| `LDAPPY_SCHEMA_DIR` | Empty | No | Directory containing custom LDAP schema files (.ldif format). Schemas are loaded once on first container startup. | [entrypoint.sh](docker/entrypoint.sh#L26), [config.go](src/internal/common/config/config.go#L350) |
+| `LDAPPY_BOOTSTRAP_LDIF_DIR` | Empty | No | Directory containing LDIF files to import on first startup. Each file is imported in sorted order and tracked via marker in `LDAPPY_BOOTSTRAP_MARKER_DIR`. | [entrypoint.sh](docker/entrypoint.sh#L27), [config.go](src/internal/common/config/config.go#L352) |
+| `LDAPPY_BOOTSTRAP_MARKER_DIR` | `$LDAPPY_DIR/bootstrap.d` | No | Directory where bootstrap completion markers are stored (one file per imported LDIF, preventing re-import). | [entrypoint.sh](docker/entrypoint.sh#L28), [config.go](src/internal/common/config/config.go#L354) |
+
+**Bootstrap Example:**
+
+```bash
+# Mount bootstrap directories
+docker run -d \
+  -v ./schemas:/etc/ldappy/schema.d:ro \
+  -v ./bootstrap:/etc/ldappy/bootstrap.ldif.d:ro \
+  -v ldap-bootstrap-markers:/etc/ldappy/bootstrap.d \
+  ldappy:latest
+
+# On first startup:
+# 1. Schemas in ./schemas/ are loaded
+# 2. LDIF files in ./bootstrap/ are imported in alphabetical order
+# 3. Marker files created in bootstrap.d/ to prevent re-import
+# On restart: Bootstrap is skipped (markers exist)
+```
+
+### Password Hashing Configuration
+
+| Variable | Default | Required? | Description | Source |
+|----------|---------|-----------|-------------|--------|
+| `LDAPPY_PASSWORD_HASH` | `{CRYPT}` | No | Password hashing algorithm. Valid values: `{CRYPT}`, `{SSHA512}`, `{SHA512}`, `{SSHA}`. Affects how new passwords are stored. | [config.go](src/internal/common/config/config.go#L257) |
+| `LDAPPY_ALLOW_SSHA_FALLBACK` | `false` | Conditional | Allow SSHA password hashing as fallback (required if `LDAPPY_PASSWORD_HASH={SSHA}`). Set to `true` only if backward compatibility needed. | [config.go](src/internal/common/config/config.go#L258) |
 
 ### Replication Configuration
 
@@ -685,10 +768,10 @@ grep -r '\$[A-Z_]*' docker/ scripts/ | grep -v Binary
 
 ## Version
 
-This guide applies to **ldappy v0.3.0** and later.
+This guide applies to **ldappy v0.5.0** and later.
 
 For version-specific information, see [CHANGELOG.md](CHANGELOG.md) and [VERSION](VERSION) if present.
 
 ---
 
-Last updated: May 23, 2026
+Last updated: May 24, 2026

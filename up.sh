@@ -29,6 +29,9 @@ mkdir -p \
   "$STATE_DIR/certs" \
   "$STATE_DIR/logs" \
   "$STATE_DIR/ldif" \
+  "$STATE_DIR/schema.d" \
+  "$STATE_DIR/bootstrap.ldif.d" \
+  "$STATE_DIR/bootstrap-markers" \
   "$SECRETS_DIR"
 
 if [ ! -f "$LDAP_ADMIN_PASSWORD_FILE_HOST" ]; then
@@ -77,6 +80,9 @@ podman run --detach \
   -e LDAP_ENABLE_TLS="${LDAP_ENABLE_TLS:-true}" \
   -e LDAP_CERT_DIR="/etc/ssl/ldap" \
   "${TLS_CA_ARGS[@]}" \
+  -e LDAPPY_SCHEMA_DIR="/etc/ldappy/schema.d" \
+  -e LDAPPY_BOOTSTRAP_LDIF_DIR="/etc/ldappy/bootstrap.ldif.d" \
+  -e LDAPPY_BOOTSTRAP_MARKER_DIR="/etc/ldappy/bootstrap.d" \
   -e LDAPPY_API_ENABLED="$API_ENABLED" \
   -e LDAPPY_API_HOST="${LDAPPY_API_HOST:-0.0.0.0}" \
   -e LDAPPY_API_PORT="8080" \
@@ -89,6 +95,9 @@ podman run --detach \
   -v "$STATE_DIR/certs:/etc/ssl/ldap:Z" \
   -v "$STATE_DIR/logs:/var/log/ldappy:Z" \
   -v "$STATE_DIR/ldif:/ldif:Z" \
+  -v "$STATE_DIR/schema.d:/etc/ldappy/schema.d:ro,Z" \
+  -v "$STATE_DIR/bootstrap.ldif.d:/etc/ldappy/bootstrap.ldif.d:ro,Z" \
+  -v "$STATE_DIR/bootstrap-markers:/etc/ldappy/bootstrap.d:Z" \
   -v "$SECRETS_DIR:/run/secrets:ro,Z" \
   -p "$API_PORT:8080" \
   -p "$LDAP_PORT_HOST:389" \

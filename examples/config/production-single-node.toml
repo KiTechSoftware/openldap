@@ -1,0 +1,43 @@
+version = "v1"
+
+[ldap]
+domain = "example.com"
+organization = "Example Org"
+base_dn = "dc=example,dc=com"
+admin_user = "admin"
+admin_password_file = "/run/secrets/ldap_admin_password"
+password_hash = "{CRYPT}"
+allow_ssha_fallback = false
+
+[modules]
+tls = true
+password_hashing = true
+import_ldif = true
+pam_integration = false
+
+[tls]
+method = "openssl"
+cert_days = 365
+domain = "ldap.example.com"
+cert_file = "/etc/ssl/ldap/server.crt"
+key_file = "/etc/ssl/ldap/server.key"
+ca_file = "/etc/ssl/ldap/ca.crt"
+
+[bootstrap]
+schema_dir = "/etc/ldappy/schema.d"
+ldif_dir = "/etc/ldappy/bootstrap.ldif.d"
+marker_dir = "/etc/ldappy/bootstrap.d"
+
+[api]
+enabled = false
+host = "127.0.0.1"
+port = 8080
+admin_token_file = "/run/secrets/ldappy_api_admin_token"
+request_timeout_ms = 5000
+max_body_bytes = 1048576
+max_search_results = 1000
+max_filter_length = 1024
+
+[replication]
+enabled = false
+mode = "provider-consumer"

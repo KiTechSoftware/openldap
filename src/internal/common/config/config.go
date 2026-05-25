@@ -28,6 +28,7 @@ type Config struct {
 	LDAP        LDAP        `toml:"ldap" json:"ldap"`
 	Modules     Modules     `toml:"modules" json:"modules"`
 	TLS         TLS         `toml:"tls" json:"tls"`
+	Bootstrap   Bootstrap   `toml:"bootstrap" json:"bootstrap"`
 	API         API         `toml:"api" json:"api"`
 	Replication Replication `toml:"replication" json:"replication"`
 }
@@ -61,6 +62,8 @@ type LDAP struct {
 	AdminUser         string `toml:"admin_user" json:"admin_user"`
 	AdminPassword     string `toml:"admin_password,omitempty" json:"-"`
 	AdminPasswordFile string `toml:"admin_password_file,omitempty" json:"admin_password_file,omitempty"`
+	PasswordHash      string `toml:"password_hash,omitempty" json:"password_hash,omitempty"`
+	AllowSSHAFallback bool   `toml:"allow_ssha_fallback" json:"allow_ssha_fallback"`
 }
 
 type Modules struct {
@@ -77,6 +80,12 @@ type TLS struct {
 	CertFile string `toml:"cert_file,omitempty" json:"cert_file,omitempty"`
 	KeyFile  string `toml:"key_file,omitempty" json:"key_file,omitempty"`
 	CAFile   string `toml:"ca_file,omitempty" json:"ca_file,omitempty"`
+}
+
+type Bootstrap struct {
+	SchemaDir string `toml:"schema_dir,omitempty" json:"schema_dir,omitempty"`
+	LDIFDir   string `toml:"ldif_dir,omitempty" json:"ldif_dir,omitempty"`
+	MarkerDir string `toml:"marker_dir,omitempty" json:"marker_dir,omitempty"`
 }
 
 type Replication struct {
@@ -138,7 +147,7 @@ func Load(path string) (*Config, error) {
 
 	// Warn for unknown top-level keys
 	for key := range raw {
-		if key != "version" && key != "ldap" && key != "modules" && key != "tls" && key != "api" && key != "replication" {
+		if key != "version" && key != "ldap" && key != "modules" && key != "tls" && key != "bootstrap" && key != "api" && key != "replication" {
 			log.Warn("Unrecognized key in config: %s", key)
 		}
 	}
@@ -227,6 +236,12 @@ func (c *Config) fillDefaults() {
 	if c.LDAP.AdminUser == "" {
 		c.LDAP.AdminUser = "admin"
 	}
+	if c.LDAP.PasswordHash == "" {
+		c.LDAP.PasswordHash = "{CRYPT}"
+	}
+	if c.Bootstrap.MarkerDir == "" {
+		c.Bootstrap.MarkerDir = filepath.Join(ConfigDir(), "bootstrap.d")
+	}
 
 	if c.API.Host == "" {
 		c.API.Host = "127.0.0.1"
@@ -270,6 +285,12 @@ func (c *Config) envOverride() {
 	}
 	if v := get("LDAP_ORGANIZATION"); v != "" {
 		c.LDAP.Organization = v
+	}
+	if v := get("LDAPPY_PASSWORD_HASH"); v != "" {
+		c.LDAP.PasswordHash = v
+	}
+	if v := get("LDAPPY_ALLOW_SSHA_FALLBACK"); v != "" {
+		c.LDAP.AllowSSHAFallback = parseBool(v)
 	}
 
 	domainChanged := false
@@ -319,6 +340,15 @@ func (c *Config) envOverride() {
 	}
 	if v := get("LDAP_TLS_CA_FILE"); v != "" {
 		c.TLS.CAFile = v
+	}
+	if v := get("LDAPPY_SCHEMA_DIR"); v != "" {
+		c.Bootstrap.SchemaDir = v
+	}
+	if v := get("LDAPPY_BOOTSTRAP_LDIF_DIR"); v != "" {
+		c.Bootstrap.LDIFDir = v
+	}
+	if v := get("LDAPPY_BOOTSTRAP_MARKER_DIR"); v != "" {
+		c.Bootstrap.MarkerDir = v
 	}
 
 	if v := get("LDAPPY_API_ENABLED"); v != "" {
@@ -482,8 +512,30 @@ func (c *Config) Validate() error {
 			return fmt.Errorf("missing tls.domain")
 		}
 	}
+	switch c.LDAP.PasswordHash {
+	case "{CRYPT}", "{SSHA512}", "{SHA512}", "{SSHA}":
+	default:
+		return fmt.Errorf("invalid ldap.password_hash: %s", c.LDAP.PasswordHash)
+	}
+	if c.LDAP.PasswordHash == "{SSHA}" && !c.LDAP.AllowSSHAFallback {
+		return fmt.Errorf("ldap.password_hash {SSHA} requires ldap.allow_ssha_fallback=true")
+	}
 	if c.TLS.Method != "" && c.TLS.Method != "openssl" && c.TLS.Method != "letsencrypt" {
 		return fmt.Errorf("invalid tls.method: %s", c.TLS.Method)
+	}
+	if c.Bootstrap.SchemaDir != "" {
+		if info, err := os.Stat(c.Bootstrap.SchemaDir); err != nil {
+			return fmt.Errorf("bootstrap.schema_dir is not readable: %w", err)
+		} else if !info.IsDir() {
+			return fmt.Errorf("bootstrap.schema_dir must be a directory")
+		}
+	}
+	if c.Bootstrap.LDIFDir != "" {
+		if info, err := os.Stat(c.Bootstrap.LDIFDir); err != nil {
+			return fmt.Errorf("bootstrap.ldif_dir is not readable: %w", err)
+		} else if !info.IsDir() {
+			return fmt.Errorf("bootstrap.ldif_dir must be a directory")
+		}
 	}
 	if c.API.Enabled && c.API.Token == "" && c.API.ReadToken == "" && c.API.WriteToken == "" && c.API.AdminToken == "" {
 		return fmt.Errorf("api.enabled requires at least one readable API bearer token")
@@ -565,6 +617,7 @@ func Default() Config {
 			BaseDN:        "dc=example,dc=com",
 			AdminUser:     "admin",
 			AdminPassword: "",
+			PasswordHash:  "{CRYPT}",
 		},
 		Modules: Modules{
 			TLS:             false,
@@ -579,6 +632,9 @@ func Default() Config {
 			CertFile: "",
 			KeyFile:  "",
 			CAFile:   "",
+		},
+		Bootstrap: Bootstrap{
+			MarkerDir: filepath.Join(ConfigDir(), "bootstrap.d"),
 		},
 		API: API{
 			Enabled:          false,
