@@ -1,6 +1,29 @@
 #!/bin/bash
 set -euo pipefail
 
+set +x 2>/dev/null || true
+
+SECRET_ENV_LIB="/usr/local/lib/secret-env.sh"
+if [ ! -f "$SECRET_ENV_LIB" ]; then
+  SECRET_ENV_LIB="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/scripts/secret-env.sh"
+fi
+# shellcheck source=../scripts/secret-env.sh
+. "$SECRET_ENV_LIB"
+
+# LDAP_ROOT_PASSWORD is the legacy name used by earlier releases. Normalize it
+# into the canonical variable before any bootstrap logic reads credentials.
+export LDAP_ADMIN_PASSWORD="${LDAP_ADMIN_PASSWORD:-${LDAP_ROOT_PASSWORD:-}}"
+resolve_file_secret LDAP_ADMIN_PASSWORD
+resolve_file_secret LDAPPY_API_TOKEN
+resolve_file_secret LDAP_CONFIG_PASSWORD
+resolve_file_secret LDAP_READONLY_USER_PASSWORD
+export LDAP_ROOT_PASSWORD="$LDAP_ADMIN_PASSWORD"
+
+: "${LDAP_ADMIN_PASSWORD:?LDAP_ADMIN_PASSWORD or LDAP_ADMIN_PASSWORD_FILE is required}"
+if [ "${LDAPPY_API_ENABLED:-false}" = "true" ]; then
+  : "${LDAPPY_API_TOKEN:?LDAPPY_API_TOKEN or LDAPPY_API_TOKEN_FILE is required when LDAPPY_API_ENABLED=true}"
+fi
+
 # ---------------------------------------------------------------------------
 # Configurable Environment Variables
 # ---------------------------------------------------------------------------
@@ -47,8 +70,8 @@ export LDAP_DOMAIN
 export LDAP_ORGANIZATION
 export LDAP_BASE_DN
 export LDAP_ROOT_USER
-export LDAP_ROOT_PASSWORD="${LDAP_ROOT_PASSWORD:-}"
-export LDAP_ADMIN_PASSWORD_FILE="${LDAP_ADMIN_PASSWORD_FILE:-}"
+export LDAP_ADMIN_PASSWORD
+export LDAP_ROOT_PASSWORD
 export LDAP_CERT_DIR
 export LDAP_CERT_FILE
 export LDAP_KEY_FILE
@@ -57,6 +80,7 @@ export LDAP_ENABLE_TLS
 export LDAPPY_SCHEMA_DIR
 export LDAPPY_BOOTSTRAP_LDIF_DIR
 export LDAPPY_BOOTSTRAP_MARKER_DIR
+export LDAPPY_API_TOKEN="${LDAPPY_API_TOKEN:-}"
 
 echo "[ldappy-entrypoint] 🚀 Starting OpenLDAP initialization..."
 

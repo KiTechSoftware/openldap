@@ -8,14 +8,23 @@
 # ---------------------------------------------------------------------------
 set -euo pipefail
 
+set +x 2>/dev/null || true
+
+SECRET_ENV_LIB="/usr/local/lib/secret-env.sh"
+if [ ! -f "$SECRET_ENV_LIB" ]; then
+  SECRET_ENV_LIB="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/secret-env.sh"
+fi
+# shellcheck source=secret-env.sh
+. "$SECRET_ENV_LIB"
+
 # Configuration from environment with sensible defaults
 LDAP_HOST="${LDAP_HOST:-127.0.0.1}"
 LDAP_PORT="${LDAP_PORT:-389}"
 LDAP_URI="${LDAP_URI:-ldap://${LDAP_HOST}:${LDAP_PORT}}"
 LDAP_BASE_DN="${LDAP_BASE_DN:-dc=example,dc=com}"
 LDAP_ADMIN_DN="${LDAP_ADMIN_DN:-cn=admin,${LDAP_BASE_DN}}"
-LDAP_ADMIN_PASSWORD="${LDAP_ADMIN_PASSWORD:-}"
-LDAP_ADMIN_PASSWORD_FILE="${LDAP_ADMIN_PASSWORD_FILE:-}"
+export LDAP_ADMIN_PASSWORD="${LDAP_ADMIN_PASSWORD:-}"
+resolve_file_secret LDAP_ADMIN_PASSWORD
 HEALTHCHECK_MODE="${1:-basic}"
 TIMEOUT="${HEALTHCHECK_TIMEOUT:-5}"
 
@@ -45,10 +54,6 @@ success_log() {
     echo -e "${GREEN}[healthcheck]${NC} ✅ $*" >&2
   fi
 }
-
-if [ -z "$LDAP_ADMIN_PASSWORD" ] && [ -n "$LDAP_ADMIN_PASSWORD_FILE" ] && [ -r "$LDAP_ADMIN_PASSWORD_FILE" ]; then
-  LDAP_ADMIN_PASSWORD="$(tr -d '\r\n' < "$LDAP_ADMIN_PASSWORD_FILE")"
-fi
 
 # ---------------------------------------------------------------------------
 # Basic Healthcheck (Anonymous)
@@ -88,6 +93,7 @@ healthcheck_auth() {
   
   # Verify we can bind with admin credentials
   if ldapwhoami \
+    -x \
     -H "$LDAP_URI" \
     -D "$LDAP_ADMIN_DN" \
     -w "$LDAP_ADMIN_PASSWORD" >/dev/null 2>&1; then

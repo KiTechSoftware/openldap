@@ -21,11 +21,13 @@ EXPECTED_IMAGE_VERSION="${EXPECTED_IMAGE_VERSION:-0.2.0}"
 EXPECTED_IMAGE_SOURCE="${EXPECTED_IMAGE_SOURCE:-https://github.com/kitechsoftware/openldap}"
 CONTAINER_NAME="${CONTAINER_NAME:-ldappy-v02-test}"
 MOUNTED_CONTAINER_NAME="${MOUNTED_CONTAINER_NAME:-ldappy-v02-mounted-test}"
+FILE_SECRET_CONTAINER_NAME="${FILE_SECRET_CONTAINER_NAME:-ldappy-v02-file-secret-test}"
 LDAP_BASE_DN="${LDAP_BASE_DN:-dc=example,dc=com}"
 LDAP_ADMIN_DN="${LDAP_ADMIN_DN:-cn=admin,${LDAP_BASE_DN}}"
 LDAP_ADMIN_PASSWORD="${LDAP_ADMIN_PASSWORD:-admin123}"
 STATE_DIR="$(mktemp -d "${TMPDIR:-/tmp}/ldappy-v02.XXXXXX")"
 MOUNTED_STATE_DIR="$(mktemp -d "${TMPDIR:-/tmp}/ldappy-v02-mounted.XXXXXX")"
+FILE_SECRET_STATE_DIR="$(mktemp -d "${TMPDIR:-/tmp}/ldappy-v02-file-secret.XXXXXX")"
 
 RED='\033[0;31m'
 GREEN='\033[0;32m'
@@ -54,9 +56,11 @@ cleanup_dir() {
 }
 
 cleanup() {
-  "$CONTAINER_ENGINE" rm -f "$CONTAINER_NAME" "$MOUNTED_CONTAINER_NAME" >/dev/null 2>&1 || true
+  "$CONTAINER_ENGINE" rm -f "$CONTAINER_NAME" "$MOUNTED_CONTAINER_NAME" "$FILE_SECRET_CONTAINER_NAME" \
+    ldappy-v02-secret-conflict ldappy-v02-secret-missing ldappy-v02-secret-empty >/dev/null 2>&1 || true
   cleanup_dir "$STATE_DIR"
   cleanup_dir "$MOUNTED_STATE_DIR"
+  cleanup_dir "$FILE_SECRET_STATE_DIR"
 }
 
 trap cleanup EXIT
@@ -107,7 +111,7 @@ run_container() {
 
   "$CONTAINER_ENGINE" run -d \
     --name "$name" \
-    -e LDAP_ROOT_PASSWORD="$LDAP_ADMIN_PASSWORD" \
+    -e LDAP_ADMIN_PASSWORD="$LDAP_ADMIN_PASSWORD" \
     -e LDAPPY_API_ENABLED=false \
     "$@" \
     -v "$dir/data:/var/lib/ldap:Z" \
@@ -117,6 +121,19 @@ run_container() {
     -v "$dir/logs:/var/log/ldap:Z" \
     -v "$dir/secrets:/run/secrets:ro,Z" \
     "$IMAGE_NAME" >/dev/null
+}
+
+assert_startup_fails() {
+  name="$1"
+  expected="$2"
+  shift 2
+
+  "$CONTAINER_ENGINE" rm -f "$name" >/dev/null 2>&1 || true
+  if "$CONTAINER_ENGINE" run --name "$name" "$@" "$IMAGE_NAME" >/tmp/"$name".out 2>&1; then
+    fail "$name started successfully but should have failed"
+    return 1
+  fi
+  grep "$expected" /tmp/"$name".out >/dev/null
 }
 
 assert_image_metadata() {
@@ -183,8 +200,9 @@ assert_image_metadata
 cleanup
 prepare_state "$STATE_DIR"
 prepare_state "$MOUNTED_STATE_DIR"
+prepare_state "$FILE_SECRET_STATE_DIR"
 
-info "Starting generated-TLS runtime check"
+info "Starting generated-TLS runtime check with direct LDAP_ADMIN_PASSWORD"
 run_container "$CONTAINER_NAME" "$STATE_DIR"
 wait_for_bind "$CONTAINER_NAME" || {
   fail "generated TLS container did not accept admin bind"
@@ -192,6 +210,31 @@ wait_for_bind "$CONTAINER_NAME" || {
 }
 assert_generated_runtime "$CONTAINER_NAME"
 success "Generated TLS, healthchecks, non-root slapd, and logs verified"
+
+info "Starting fresh runtime check with LDAP_ADMIN_PASSWORD_FILE"
+printf '%s\n' "$LDAP_ADMIN_PASSWORD" > "$FILE_SECRET_STATE_DIR/secrets/openldap-admin-password"
+run_container "$FILE_SECRET_CONTAINER_NAME" "$FILE_SECRET_STATE_DIR" \
+  -e LDAP_ADMIN_PASSWORD= \
+  -e LDAP_ADMIN_PASSWORD_FILE=/run/secrets/openldap-admin-password
+wait_for_bind "$FILE_SECRET_CONTAINER_NAME" || {
+  fail "file-secret container did not accept admin bind"
+  exit 1
+}
+"$CONTAINER_ENGINE" exec -e LDAP_ADMIN_PASSWORD= -e LDAP_ADMIN_PASSWORD_FILE=/run/secrets/openldap-admin-password \
+  "$FILE_SECRET_CONTAINER_NAME" /usr/local/bin/healthcheck.sh auth >/dev/null
+success "LDAP_ADMIN_PASSWORD_FILE initializes LDAP and supports auth healthcheck"
+
+info "Checking secret conflict and invalid file failures"
+assert_startup_fails ldappy-v02-secret-conflict 'both LDAP_ADMIN_PASSWORD and LDAP_ADMIN_PASSWORD_FILE are set' \
+  -e LDAP_ADMIN_PASSWORD="$LDAP_ADMIN_PASSWORD" \
+  -e LDAP_ADMIN_PASSWORD_FILE=/tmp/admin-pass
+assert_startup_fails ldappy-v02-secret-missing 'LDAP_ADMIN_PASSWORD_FILE points to unreadable file' \
+  -e LDAP_ADMIN_PASSWORD_FILE=/no/such/file
+touch "$FILE_SECRET_STATE_DIR/secrets/empty"
+assert_startup_fails ldappy-v02-secret-empty 'LDAP_ADMIN_PASSWORD_FILE points to an empty secret file' \
+  -e LDAP_ADMIN_PASSWORD_FILE=/run/secrets/empty \
+  -v "$FILE_SECRET_STATE_DIR/secrets:/run/secrets:ro,Z"
+success "Secret conflict, missing file, and empty file failures verified"
 
 info "Starting mounted-TLS runtime check"
 assert_mounted_tls "$MOUNTED_STATE_DIR" "$MOUNTED_CONTAINER_NAME"

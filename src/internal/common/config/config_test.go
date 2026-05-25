@@ -21,6 +21,16 @@ func TestDefaultsAndEnvOverride(t *testing.T) {
 	assert.Equal(t, "dc=acme,dc=org", cfg.LDAP.BaseDN)
 }
 
+func TestLDAPAdminPasswordEnvOverride(t *testing.T) {
+	os.Setenv("LDAP_ADMIN_PASSWORD", "admin-secret")
+	defer os.Unsetenv("LDAP_ADMIN_PASSWORD")
+
+	cfg := Default()
+	cfg.envOverride()
+
+	assert.Equal(t, "admin-secret", cfg.LDAP.AdminPassword)
+}
+
 func TestSecretFileOverrides(t *testing.T) {
 	dir := t.TempDir()
 	adminSecret := filepath.Join(dir, "admin_password")
@@ -150,13 +160,15 @@ func TestConfigDirFallbacks(t *testing.T) {
 	assert.Contains(t, dir, ".config/ldappy")
 
 	// 2. XDG_CONFIG_HOME
-	os.Setenv("XDG_CONFIG_HOME", "/tmp/testcfg")
-	assert.Equal(t, "/tmp/testcfg/ldappy", ConfigDir())
+	xdgDir := t.TempDir()
+	os.Setenv("XDG_CONFIG_HOME", xdgDir)
+	assert.Equal(t, filepath.Join(xdgDir, "ldappy"), ConfigDir())
 	os.Unsetenv("XDG_CONFIG_HOME")
 
 	// 3. LDAP_DATA_DIR overrides everything
-	os.Setenv("LDAP_DATA_DIR", "/opt/ldappy/conf")
-	assert.Equal(t, "/opt/ldappy/conf", ConfigDir())
+	ldapDataDir := t.TempDir()
+	os.Setenv("LDAP_DATA_DIR", ldapDataDir)
+	assert.Equal(t, ldapDataDir, ConfigDir())
 	os.Unsetenv("LDAP_DATA_DIR")
 
 	// 4. No HOME fallback (simulate container)

@@ -8,6 +8,15 @@ set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
+set +x 2>/dev/null || true
+
+SECRET_ENV_LIB="/usr/local/lib/secret-env.sh"
+if [ ! -f "$SECRET_ENV_LIB" ]; then
+  SECRET_ENV_LIB="$SCRIPT_DIR/secret-env.sh"
+fi
+# shellcheck source=secret-env.sh
+. "$SECRET_ENV_LIB"
+
 # Arguments
 CERT_FILE="${1:-/etc/ssl/ldap/server.crt}"
 KEY_FILE="${2:-/etc/ssl/ldap/server.key}"
@@ -19,7 +28,8 @@ LDAP_PORT="${LDAP_PORT:-389}"
 LDAP_URI="ldap://${LDAP_HOST}:${LDAP_PORT}"
 LDAP_BASE_DN="${LDAP_BASE_DN:-dc=example,dc=com}"
 LDAP_ADMIN_DN="${LDAP_ADMIN_DN:-cn=admin,${LDAP_BASE_DN}}"
-LDAP_ADMIN_PASSWORD="${LDAP_ADMIN_PASSWORD:-}"
+export LDAP_ADMIN_PASSWORD="${LDAP_ADMIN_PASSWORD:-}"
+resolve_file_secret LDAP_ADMIN_PASSWORD
 
 # Colors
 RED='\033[0;31m'
@@ -115,7 +125,8 @@ if [ -z "$LDAP_ADMIN_PASSWORD" ]; then
   fi
 else
   echo_info "Using remote LDAP connection"
-  if ldapmodify -H "$LDAP_URI" \
+  if ldapmodify -x \
+    -H "$LDAP_URI" \
     -D "$LDAP_ADMIN_DN" \
     -w "$LDAP_ADMIN_PASSWORD" \
     -f "$TMP_LDIF" >/dev/null 2>&1; then

@@ -273,6 +273,9 @@ func (c *Config) envOverride() {
 	if v := get("LDAP_ROOT_PASSWORD"); v != "" {
 		c.LDAP.AdminPassword = v
 	}
+	if v := get("LDAP_ADMIN_PASSWORD"); v != "" {
+		c.LDAP.AdminPassword = v
+	}
 	if v := get("LDAP_ADMIN_PASSWORD_FILE"); v != "" {
 		c.LDAP.AdminPasswordFile = v
 	}

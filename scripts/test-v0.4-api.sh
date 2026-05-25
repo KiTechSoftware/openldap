@@ -15,6 +15,7 @@ PROJECT_DIR="$(dirname "$SCRIPT_DIR")"
 CONTAINER_ENGINE="${CONTAINER_ENGINE:-docker}"
 IMAGE_NAME="${IMAGE_NAME:-ldappy:v0.4.0-rc}"
 EXPECTED_IMAGE_VERSION="${EXPECTED_IMAGE_VERSION:-0.4.0}"
+STATE_DIR="$(mktemp -d "${TMPDIR:-/tmp}/ldappy-v04-api.XXXXXX")"
 
 RED='\033[0;31m'
 GREEN='\033[0;32m'
@@ -32,6 +33,11 @@ success() {
 fail() {
   echo -e "${RED}[v0.4-api-test]${NC} $*" >&2
 }
+
+cleanup() {
+  rm -rf "$STATE_DIR"
+}
+trap cleanup EXIT
 
 ensure_image() {
   if ! "$CONTAINER_ENGINE" image inspect "$IMAGE_NAME" >/dev/null 2>&1; then
@@ -79,5 +85,30 @@ if run_api -e LDAPPY_API_ENABLED=true > /tmp/ldappy-v04-api-noauth.out 2>&1; the
 fi
 grep -E 'api.enabled requires|no bearer token configured' /tmp/ldappy-v04-api-noauth.out >/dev/null
 success "API refuses enabled startup without auth"
+
+info "Checking enabled API accepts LDAPPY_API_TOKEN_FILE"
+mkdir -p "$STATE_DIR/secrets"
+printf 'api-secret\n' > "$STATE_DIR/secrets/ldappy_api_token"
+set +e
+"$CONTAINER_ENGINE" run --rm \
+  --entrypoint /usr/bin/timeout \
+  -v "$STATE_DIR/secrets:/run/secrets:ro" \
+  -e LDAPPY_API_ENABLED=true \
+  -e LDAPPY_API_TOKEN_FILE=/run/secrets/ldappy_api_token \
+  "$IMAGE_NAME" \
+  3 /usr/local/bin/ldappy_api >/tmp/ldappy-v04-api-token-file.out 2>&1
+api_status=$?
+set -e
+if [ "$api_status" -ne 124 ]; then
+  fail "API did not stay running with LDAPPY_API_TOKEN_FILE"
+  cat /tmp/ldappy-v04-api-token-file.out >&2
+  exit 1
+fi
+grep 'Starting API server' /tmp/ldappy-v04-api-token-file.out >/dev/null
+if grep 'api-secret' /tmp/ldappy-v04-api-token-file.out >/dev/null; then
+  fail "API logs leaked the token value"
+  exit 1
+fi
+success "API starts with token loaded from LDAPPY_API_TOKEN_FILE"
 
 success "v0.4 API test PASSED"
