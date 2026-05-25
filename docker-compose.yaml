@@ -1,7 +1,7 @@
 services:
   ldappy:
     container_name: ldap
-    # image: kitechsoftware/openldap:latest
+    # image: docker.io/hlw1/openldap:v0.5.0
     build:
       context: .
       dockerfile: docker/Dockerfile

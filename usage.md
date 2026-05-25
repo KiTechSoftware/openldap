@@ -10,7 +10,7 @@ Complete guide to building, running, and configuring the ldappy OpenLDAP stack c
 
 ```bash
 cd /path/to/openldap
-docker build -t ldappy:latest .
+docker build -t docker.io/hlw1/openldap:local -f docker/Dockerfile .
 ```
 
 ### Run with Docker
@@ -18,16 +18,21 @@ docker build -t ldappy:latest .
 Basic single-node LDAP server:
 
 ```bash
+mkdir -p ./ldappy/secrets
+openssl rand -base64 24 > ./ldappy/secrets/ldap_admin_password
+chmod 600 ./ldappy/secrets/ldap_admin_password
+
 docker run -d \
   --name ldap \
   -e LDAP_ORGANIZATION="My Org" \
   -e LDAP_DOMAIN="example.com" \
   -e LDAP_BASE_DN="dc=example,dc=com" \
   -e LDAP_ROOT_USER="admin" \
-  -e LDAP_ROOT_PASSWORD="SecurePassword123" \
+  -e LDAP_ADMIN_PASSWORD_FILE="/run/secrets/ldap_admin_password" \
+  -v ./ldappy/secrets:/run/secrets:ro \
   -p 389:389 \
   -p 636:636 \
-  ldappy:latest
+  docker.io/hlw1/openldap:v0.5.0
 ```
 
 ### Run with Docker Compose
@@ -75,7 +80,9 @@ Minimal startup with persistent data:
 
 ```bash
 # Create host state directories
-mkdir -p /var/lib/ldap-data /var/lib/ldap-config /etc/ldappy /etc/ssl/ldap
+mkdir -p /var/lib/ldap-data /var/lib/ldap-config /etc/ldappy /etc/ssl/ldap /run/secrets
+openssl rand -base64 24 > /run/secrets/ldap_admin_password
+chmod 600 /run/secrets/ldap_admin_password
 
 # Run container with persistent volumes
 docker run -d \
@@ -89,9 +96,10 @@ docker run -d \
   -v /var/lib/ldap-config:/etc/ldap/slapd.d \
   -v /etc/ldappy:/etc/ldappy \
   -v /etc/ssl/ldap:/etc/ssl/ldap \
+  -v /run/secrets:/run/secrets:ro \
   -p 389:389 \
   -p 636:636 \
-  ldappy:latest
+  docker.io/hlw1/openldap:v0.5.0
 ```
 
 ### Podman & SELinux
@@ -188,14 +196,20 @@ For one-time initialization of LDAP schema and data:
 ### Example Docker Run with Named Volumes
 
 ```bash
+mkdir -p /run/secrets
+openssl rand -base64 24 > /run/secrets/ldap_admin_password
+chmod 600 /run/secrets/ldap_admin_password
+
 docker run -d \
   --name ldap \
   -v ldap-data:/var/lib/ldap \
   -v ldap-config:/etc/ldap/slapd.d \
   -v ldappy-config:/etc/ldappy \
   -v ldap-certs:/etc/ssl/ldap \
+  -v /run/secrets:/run/secrets:ro \
   -e LDAP_DOMAIN="example.com" \
-  ldappy:latest
+  -e LDAP_ADMIN_PASSWORD_FILE=/run/secrets/ldap_admin_password \
+  docker.io/hlw1/openldap:v0.5.0
 
 # Create named volumes if they don't exist (Docker does this automatically)
 docker volume ls | grep ldap
@@ -216,7 +230,7 @@ On **subsequent restarts**, the marker prevents re-initialization.
 ```bash
 docker run -d \
   -e LDAPPY_FORCE_INIT=true \
-  ldappy:latest
+  docker.io/hlw1/openldap:v0.5.0
 ```
 
 **Marker file location:**  
@@ -243,7 +257,7 @@ docker run -d \
   --name ldap \
   -e LDAP_ADMIN_PASSWORD_FILE=/run/secrets/ldap_admin_password \
   -v /run/secrets:/run/secrets:ro \
-  ldappy:latest
+  docker.io/hlw1/openldap:v0.5.0
 ```
 
 #### API Token (if enabled)
@@ -259,7 +273,7 @@ docker run -d \
   -e LDAPPY_API_ENABLED=true \
   -e LDAPPY_API_TOKEN_FILE=/run/secrets/ldappy_api_token \
   -v /run/secrets:/run/secrets:ro \
-  ldappy:latest
+  docker.io/hlw1/openldap:v0.5.0
 ```
 
 ### Docker Compose with Secrets
@@ -267,7 +281,7 @@ docker run -d \
 ```yaml
 services:
   ldap:
-    image: ldappy:latest
+    image: docker.io/hlw1/openldap:v0.5.0
     environment:
       LDAP_ADMIN_PASSWORD_FILE: /run/secrets/ldap_admin_password
       LDAPPY_API_TOKEN_FILE: /run/secrets/ldappy_api_token
@@ -312,15 +326,18 @@ Expose only needed ports:
 
 ```bash
 # LDAP + LDAPS only (no API)
-docker run -p 389:389 -p 636:636 ldappy:latest
+docker run -p 389:389 -p 636:636 docker.io/hlw1/openldap:v0.5.0
 
 # All three ports
+openssl rand -base64 32 > /run/secrets/ldappy_api_token
 docker run -p 389:389 -p 636:636 -p 8080:8080 \
   -e LDAPPY_API_ENABLED=true \
-  ldappy:latest
+  -e LDAPPY_API_TOKEN_FILE=/run/secrets/ldappy_api_token \
+  -v /run/secrets:/run/secrets:ro \
+  docker.io/hlw1/openldap:v0.5.0
 
 # Non-standard ports
-docker run -p 1389:389 -p 1636:636 -p 8080:8080 ldappy:latest
+docker run -p 1389:389 -p 1636:636 -p 8080:8080 docker.io/hlw1/openldap:v0.5.0
 ```
 
 ### Custom Port Configuration
@@ -335,7 +352,7 @@ docker run -d \
   -p 1389:1389 \
   -p 1636:1636 \
   -p 8081:8081 \
-  ldappy:latest
+  docker.io/hlw1/openldap:v0.5.0
 ```
 
 ---
@@ -370,9 +387,9 @@ Checks if LDAP responds to anonymous base DSE query (no credentials required).
 
 #### 2. Authenticated
 ```bash
-docker exec ldap /usr/local/bin/healthcheck.sh auth
+docker exec -e LDAP_ADMIN_PASSWORD_FILE=/run/secrets/ldap_admin_password ldap /usr/local/bin/healthcheck.sh auth
 ```
-Verifies LDAP admin bind and base DN accessibility (requires `LDAP_ADMIN_DN` and `LDAP_ADMIN_PASSWORD`).
+Verifies LDAP admin bind and base DN accessibility. Use `LDAP_ADMIN_PASSWORD_FILE` or `LDAP_ADMIN_PASSWORD`.
 
 #### 3. Combined (Default)
 ```bash
@@ -551,7 +568,7 @@ docker run -d \
   -v ./schemas:/etc/ldappy/schema.d:ro \
   -v ./bootstrap:/etc/ldappy/bootstrap.ldif.d:ro \
   -v ldap-bootstrap-markers:/etc/ldappy/bootstrap.d \
-  ldappy:latest
+  docker.io/hlw1/openldap:v0.5.0
 
 # On first startup:
 # 1. Schemas in ./schemas/ are loaded
@@ -631,7 +648,7 @@ docker logs ldap
 Common issues:
 - **"Failed to start temporary slapd"**: Directory permissions. Run with `LDAPPY_REPAIR_OWNERSHIP=true`:
   ```bash
-  docker run -e LDAPPY_REPAIR_OWNERSHIP=true ldappy:latest
+  docker run -e LDAPPY_REPAIR_OWNERSHIP=true docker.io/hlw1/openldap:v0.5.0
   ```
 - **"Certificate file not found"**: TLS cert is missing. The entrypoint auto-generates one; if paths are custom, ensure they're writable.
 
@@ -641,7 +658,7 @@ Common issues:
 sudo lsof -i :389
 
 # Use different port mapping
-docker run -p 1389:389 ldappy:latest
+docker run -p 1389:389 docker.io/hlw1/openldap:v0.5.0
 ```
 
 #### Volume Permission Denied
@@ -652,7 +669,7 @@ If running with user namespacing or SELinux:
 sudo chown 1000:1000 /var/lib/ldap-data
 
 # Or let the container repair them
-docker run -e LDAPPY_REPAIR_OWNERSHIP=true ldappy:latest
+docker run -e LDAPPY_REPAIR_OWNERSHIP=true docker.io/hlw1/openldap:v0.5.0
 ```
 
 ### LDAP Connection Errors
@@ -716,7 +733,7 @@ To **intentionally wipe and reinitialize** LDAP:
 docker run -e LDAPPY_FORCE_INIT=true \
   -v ldap-data:/var/lib/ldap \
   -v ldap-config:/etc/ldap/slapd.d \
-  ldappy:latest
+  docker.io/hlw1/openldap:v0.5.0
 ```
 
 **This is destructive.** The marker file `/var/lib/ldap/.ldappy-initialized` will be recreated.

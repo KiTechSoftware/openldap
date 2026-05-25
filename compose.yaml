@@ -10,8 +10,8 @@ services:
     build:
       context: .
       dockerfile: docker/Dockerfile
-    # Optional: set an image name if you want to tag the built image
-    # image: kitechsoftware/openldap:podman
+    # Optional: use the published image instead of building locally
+    # image: docker.io/hlw1/openldap:v0.5.0
 
     environment:
       TZ: UTC

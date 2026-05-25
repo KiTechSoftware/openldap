@@ -1,6 +1,6 @@
 services:
   ldap:
-    image: ghcr.io/kitechsoftware/openldap:latest
+    image: docker.io/hlw1/openldap:v0.5.0
     ports:
       - "389:389"
       - "636:636"
@@ -22,6 +22,7 @@ services:
       - ldap-config:/etc/ldap/slapd.d
       - ldappy-config:/etc/ldappy
       - ldap-certs:/etc/ssl/ldap
+      - ldappy-bootstrap-markers:/etc/ldappy/bootstrap.d
       - ./schema.d:/etc/ldappy/schema.d:ro
       - ./bootstrap.ldif.d:/etc/ldappy/bootstrap.ldif.d:ro
 
@@ -34,3 +35,4 @@ volumes:
   ldap-config:
   ldappy-config:
   ldap-certs:
+  ldappy-bootstrap-markers:

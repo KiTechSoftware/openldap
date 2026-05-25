@@ -6,7 +6,8 @@ set -euo pipefail
 
 cd "$(dirname "$0")"
 
-IMAGE_NAME="${IMAGE_NAME:-kitechsoftware/openldap:podman}"
+IMAGE_NAME="${IMAGE_NAME:-docker.io/hlw1/openldap:v0.5.0}"
+BUILD_IMAGE="${BUILD_IMAGE:-false}"
 CONTAINER_NAME="${CONTAINER_NAME:-ldappy}"
 ENV_FILE=".env"
 STATE_DIR="${STATE_DIR:-./ldappy}"
@@ -19,8 +20,12 @@ API_PORT="${LDAPPY_API_PORT:-8080}"
 LDAP_PORT_HOST="${LDAP_PORT_HOST:-1389}"
 LDAPS_PORT_HOST="${LDAPS_PORT_HOST:-1636}"
 
-echo "Building image ${IMAGE_NAME}..."
-podman build -t "$IMAGE_NAME" -f docker/Dockerfile .
+if [ "$BUILD_IMAGE" = "true" ]; then
+  echo "Building image ${IMAGE_NAME}..."
+  podman build -t "$IMAGE_NAME" -f docker/Dockerfile .
+else
+  echo "Using image ${IMAGE_NAME} (set BUILD_IMAGE=true to build locally)."
+fi
 
 mkdir -p \
   "$STATE_DIR/config" \
@@ -39,14 +44,14 @@ if [ ! -f "$LDAP_ADMIN_PASSWORD_FILE_HOST" ]; then
   printf '%s\n' "${LDAP_ADMIN_PASSWORD:-$(openssl rand -base64 24)}" > "$LDAP_ADMIN_PASSWORD_FILE_HOST"
   echo "Generated LDAP admin password at $LDAP_ADMIN_PASSWORD_FILE_HOST"
 fi
-chmod 0644 "$LDAP_ADMIN_PASSWORD_FILE_HOST"
+chmod 0600 "$LDAP_ADMIN_PASSWORD_FILE_HOST"
 
 if [ ! -f "$LDAPPY_API_TOKEN_FILE_HOST" ]; then
   umask 077
   printf '%s\n' "${LDAPPY_API_TOKEN:-$(openssl rand -base64 32)}" > "$LDAPPY_API_TOKEN_FILE_HOST"
   echo "Generated ldappy API token at $LDAPPY_API_TOKEN_FILE_HOST"
 fi
-chmod 0644 "$LDAPPY_API_TOKEN_FILE_HOST"
+chmod 0600 "$LDAPPY_API_TOKEN_FILE_HOST"
 
 echo "Removing any existing container named $CONTAINER_NAME..."
 if podman container exists "$CONTAINER_NAME"; then
