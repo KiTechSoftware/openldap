@@ -159,30 +159,36 @@ stop_temp_slapd() {
   fi
 }
 
-reconcile_built_in_schema() {
-  built_in_schema_dir="/usr/share/ldappy/schema.d"
+reconcile_schema_dir() {
+  schema_dir="$1"
+  label="$2"
 
-  if [ ! -d "$built_in_schema_dir" ]; then
+  if [ -z "$schema_dir" ] || [ ! -d "$schema_dir" ]; then
     return 0
   fi
 
   applied=0
   skipped=0
 
-  for schema_file in "$built_in_schema_dir"/*.ldif; do
+  for schema_file in "$schema_dir"/*.ldif; do
     if [ ! -f "$schema_file" ]; then
       continue
     fi
 
     if ldapadd -Q -Y EXTERNAL -H ldapi:/// -f "$schema_file" >/dev/null 2>&1; then
-      echo "[ldappy-entrypoint] Applied missing built-in schema: $(basename "$schema_file")"
+      echo "[ldappy-entrypoint] Applied missing $label schema: $(basename "$schema_file")"
       applied=$((applied+1))
     else
       skipped=$((skipped+1))
     fi
   done
 
-  echo "[ldappy-entrypoint] Built-in schema reconciliation complete (applied=$applied skipped=$skipped)."
+  echo "[ldappy-entrypoint] $label schema reconciliation complete (applied=$applied skipped_or_failed=$skipped)."
+}
+
+reconcile_schema() {
+  reconcile_schema_dir "/usr/share/ldappy/schema.d" "built-in"
+  reconcile_schema_dir "$LDAPPY_SCHEMA_DIR" "custom"
 }
 
 stop_pidfile_slapd() {
@@ -305,7 +311,7 @@ else
   start_temp_slapd
   trap 'stop_temp_slapd' EXIT
   if wait_temp_slapd_ready 15; then
-    reconcile_built_in_schema
+    reconcile_schema
   else
     echo "[ldappy-entrypoint] ⚠️ Could not start temporary slapd for schema reconciliation; continuing startup."
   fi
